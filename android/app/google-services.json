@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "9816014141",
+    "project_id": "dalelk-26b1a",
+    "storage_bucket": "dalelk-26b1a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:9816014141:android:f709f8183086d5116b5954",
+        "android_client_info": {
+          "package_name": "com.dalelk.dalelk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6UGargq2LkOlHJRus-62_c-EXr-7PNik"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
