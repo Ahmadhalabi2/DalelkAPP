@@ -28,7 +28,10 @@ migrate_working_dir/
 .packages
 .pub-cache/
 .pub/
+
+# Build output — لا ترفع مجلد build أبداً
 /build/
+build/
 
 # Symbolication related
 app.*.symbols
@@ -40,6 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/.gradle/
+/android/local.properties
 
 # iOS related
 **/ios/**/*.mode1v3
@@ -70,8 +75,9 @@ app.*.map.json
 **/ios/ServiceDefinitions.json
 **/ios/Runner/GeneratedPluginRegistrant.*
 
-# Web related
-lib/generated_plugin_registrant.dart
-
-# Exceptions to above rules.
-!/packages/flutter_tools/test/data/dart_dependencies_test/**/.packages
+# Secrets & Keys — لا ترفع هذه الملفات أبداً
+google-services.json
+GoogleService-Info.plist
+key.properties
+*.keystore
+*.jks
