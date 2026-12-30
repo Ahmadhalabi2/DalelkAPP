@@ -1,4 +1,8 @@
-# ===== flutter_local_notifications =====
+# ===== Flutter Play Store Split Application =====
+-keep class com.google.android.play.core.** { *; }
+-dontwarn com.google.android.play.core.**
+
+
 # package الحقيقي هو com.dexterous.flutterlocalnotifications (بدون underscores)
 -keep class com.dexterous.flutterlocalnotifications.** { *; }
 -keepclassmembers class com.dexterous.flutterlocalnotifications.** { *; }

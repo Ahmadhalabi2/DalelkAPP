@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -255,19 +256,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final themeService = context.watch<ThemeService>();
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF9F7F2),
+      backgroundColor: isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
       appBar: AppBar(
         title: const Text('الإعدادات',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
+                fontWeight: FontWeight.bold, color: Colors.white,
+                shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
         centerTitle: true,
-        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        foregroundColor: _kPrimary,
+        backgroundColor: _kPrimary,
+        foregroundColor: Colors.white,
         elevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1,
-              color: isDark ? Colors.grey[800] : Colors.grey[300]),
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
         ),
+        leading: Builder(builder: (ctx) => IconButton(
+          icon: Container(
+            width: 36, height: 36,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19),
+          ),
+          onPressed: () => Scaffold.of(ctx).openDrawer(),
+        )),
       ),
       drawer: const AppDrawer(),
       body: ListView(
@@ -655,11 +668,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+          borderRadius: BorderRadius.circular(18),
           boxShadow: [BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
-              blurRadius: 10)],
+              color: Colors.black.withOpacity(isDark ? 0.2 : 0.055),
+              blurRadius: 12, offset: const Offset(0, 3))],
         ),
         child: child,
       );

@@ -50,6 +50,12 @@ class ThemeService extends ChangeNotifier {
           foregroundColor: Color(0xFF1b4332),
           elevation: 0,
           iconTheme: IconThemeData(size: 20),
+          titleTextStyle: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF1b4332),
+          ),
         ),
         dividerColor: Colors.grey,
       );
@@ -71,6 +77,12 @@ class ThemeService extends ChangeNotifier {
           foregroundColor: Color(0xFF2d6a4f),
           elevation: 0,
           iconTheme: IconThemeData(size: 20),
+          titleTextStyle: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
         dividerColor: Colors.grey,
       );

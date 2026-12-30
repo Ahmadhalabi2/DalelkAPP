@@ -1,91 +1,191 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
-class BottomNavBar extends StatelessWidget {
-  final int currentIndex;
+const _kPrimary = Color(0xFF1b4332);
 
+// ─────────────────────────────────────────────
+//  BottomNavBar  — يختفي تلقائياً عند السكرول للأسفل
+//  لا يحتاج أي تغيير في الشاشات الحالية
+// ─────────────────────────────────────────────
+class BottomNavBar extends StatefulWidget {
+  final int currentIndex;
   const BottomNavBar({super.key, required this.currentIndex});
 
-  static const List<_NavItem> _items = [
-    _NavItem(icon: FontAwesomeIcons.bookQuran, label: 'القرآن', route: '/quran', index: 0),
-    _NavItem(icon: FontAwesomeIcons.circleNotch, label: 'المسبحة', route: '/masbaha', index: 1),
-    _NavItem(icon: FontAwesomeIcons.house, label: 'الرئيسية', route: '/home', index: 2),
-    _NavItem(icon: FontAwesomeIcons.handsPraying, label: 'الأذكار', route: '/azkar', index: 3),
-    _NavItem(icon: FontAwesomeIcons.clock, label: 'الصلاة', route: '/prayer-times', index: 4),
+  static const _items = [
+    _NavItem(FontAwesomeIcons.bookQuran,    'القرآن',  '/quran',        0),
+    _NavItem(FontAwesomeIcons.circleNotch,  'المسبحة', '/masbaha',      1),
+    _NavItem(FontAwesomeIcons.house,        'الرئيسية','/home',         2),
+    _NavItem(FontAwesomeIcons.handsPraying, 'الأذكار', '/azkar',        3),
+    _NavItem(FontAwesomeIcons.clock,        'الصلاة',  '/prayer-times', 4),
   ];
+
+  @override
+  State<BottomNavBar> createState() => _BottomNavBarState();
+}
+
+class _BottomNavBarState extends State<BottomNavBar> {
+  bool _visible = true;
+  ScrollController? _scrollCtrl;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // فك الاشتراك القديم
+    _scrollCtrl?.removeListener(_onScroll);
+    // اشترك في PrimaryScrollController (يُضبط تلقائياً من ListView/CustomScrollView)
+    _scrollCtrl = PrimaryScrollController.maybeOf(context);
+    _scrollCtrl?.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollCtrl == null) return;
+    final delta = _scrollCtrl!.position.userScrollDirection;
+    if (delta == ScrollDirection.reverse && _visible) {
+      setState(() => _visible = false);
+    } else if (delta == ScrollDirection.forward && !_visible) {
+      setState(() => _visible = true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
-    final inactiveColor = isDark ? Colors.grey[500]! : Colors.grey[500]!;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: bgColor,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(30),
-            blurRadius: 12,
-            offset: const Offset(0, -3),
+    return AnimatedSlide(
+      offset: _visible ? Offset.zero : const Offset(0, 1.0),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeInOut,
+      child: AnimatedOpacity(
+        opacity: _visible ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 200),
+        child: Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF161616) : Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.4 : 0.1),
+                blurRadius: 24,
+                offset: const Offset(0, -4),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: _items.map((item) {
-              final isActive = currentIndex == item.index;
-              return _buildNavItem(context, item, isActive, inactiveColor, isDark);
-            }).toList(),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: BottomNavBar._items.map((item) {
+                  final isActive = widget.currentIndex == item.index;
+                  return _NavButton(item: item, isActive: isActive, isDark: isDark);
+                }).toList(),
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildNavItem(
-    BuildContext context,
-    _NavItem item,
-    bool isActive,
-    Color inactiveColor,
-    bool isDark,
-  ) {
+// ─────────────────────────────────────────────
+//  Nav button
+// ─────────────────────────────────────────────
+class _NavButton extends StatelessWidget {
+  final _NavItem item;
+  final bool isActive;
+  final bool isDark;
+
+  const _NavButton({
+    required this.item,
+    required this.isActive,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isCenter = item.index == 2;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
         if (!isActive) {
+          HapticFeedback.selectionClick();
           Navigator.pushReplacementNamed(context, item.route);
         }
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isActive
-              ? const Color(0xFF1b4332).withOpacity(isDark ? 0.3 : 0.1)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutBack,
+        padding: EdgeInsets.symmetric(
+          horizontal: isCenter ? 18 : 12,
+          vertical:   isCenter ? 10 : 8,
         ),
+        decoration: isCenter
+            ? BoxDecoration(
+                gradient: isActive
+                    ? const LinearGradient(
+                        colors: [Color(0xFF1b4332), Color(0xFF2d6a4f)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : null,
+                color: isActive
+                    ? null
+                    : (isDark
+                        ? Colors.white.withOpacity(0.06)
+                        : _kPrimary.withOpacity(0.06)),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: isActive
+                    ? [
+                        BoxShadow(
+                          color: _kPrimary.withOpacity(0.35),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
+              )
+            : BoxDecoration(
+                color: isActive
+                    ? _kPrimary.withOpacity(isDark ? 0.25 : 0.08)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
+              ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              item.icon,
-              size: 20,
-              color: isActive ? const Color(0xFF1b4332) : inactiveColor,
+            AnimatedScale(
+              scale: isActive ? 1.1 : 1.0,
+              duration: const Duration(milliseconds: 200),
+              child: Icon(
+                item.icon,
+                size: isCenter ? 22 : 19,
+                color: isActive
+                    ? (isCenter ? Colors.white : _kPrimary)
+                    : (isDark ? Colors.grey[500]! : Colors.grey[500]!),
+              ),
             ),
             const SizedBox(height: 4),
-            Text(
-              item.label,
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 200),
               style: TextStyle(
                 fontSize: 10,
-                fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                color: isActive ? const Color(0xFF1b4332) : inactiveColor,
+                fontWeight: isActive ? FontWeight.w800 : FontWeight.w400,
+                color: isActive
+                    ? (isCenter ? Colors.white : _kPrimary)
+                    : (isDark ? Colors.grey[500]! : Colors.grey[500]!),
+                fontFamily: 'Cairo',
               ),
+              child: Text(item.label),
             ),
           ],
         ),
@@ -96,14 +196,8 @@ class BottomNavBar extends StatelessWidget {
 
 class _NavItem {
   final IconData icon;
-  final String label;
-  final String route;
-  final int index;
-
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.route,
-    required this.index,
-  });
+  final String   label;
+  final String   route;
+  final int      index;
+  const _NavItem(this.icon, this.label, this.route, this.index);
 }

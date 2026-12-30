@@ -1,11 +1,26 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home_screen.dart';
 
+// ─────────────────────────────────────────────
+//  Constants
+// ─────────────────────────────────────────────
+const _kBg0    = Color(0xFF03090a);
+const _kBg1    = Color(0xFF061511);
+const _kBg2    = Color(0xFF0d2a1c);
+const _kBg3    = Color(0xFF1b4332);
+const _kAccent = Color(0xFFC5A059);
+const _kGold1  = Color(0xFFd4a84b);
+const _kGold2  = Color(0xFFFFE082);
+
+// ─────────────────────────────────────────────
+//  SplashScreen
+// ─────────────────────────────────────────────
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
   @override
@@ -15,160 +30,144 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
 
-  // ===== Controllers =====
-  late AnimationController _bgCtrl;       // نجوم الخلفية
-  late AnimationController _moonCtrl;     // القمر الهلالي
-  late AnimationController _ringCtrl;     // الحلقات المتموجة
-  late AnimationController _logoCtrl;     // اللوجو المركزي
-  late AnimationController _textCtrl;     // النص
-  late AnimationController _loadingCtrl;  // مؤشر التحميل
-  late AnimationController _exitCtrl;     // انتقال الخروج
+  // ── Controllers ──────────────────────────────
+  late AnimationController _bgCtrl;       // star twinkle
+  late AnimationController _moonCtrl;     // crescent entrance
+  late AnimationController _ringCtrl;     // ripple rings
+  late AnimationController _logoCtrl;     // logo pop
+  late AnimationController _textCtrl;     // title + tagline
+  late AnimationController _loadingCtrl;  // arc spinner
+  late AnimationController _shimmerCtrl;  // gold shimmer on title
+  late AnimationController _exitCtrl;     // fade-out
 
-  // ===== Animations =====
+  // ── Animations ───────────────────────────────
   late Animation<double> _moonScale;
   late Animation<double> _moonGlow;
   late Animation<double> _logoScale;
   late Animation<double> _logoRotate;
+  late Animation<double> _logoGlow;
   late Animation<double> _textFade;
   late Animation<double> _textSlide;
   late Animation<double> _basmalahFade;
   late Animation<double> _basmalahSlide;
+  late Animation<double> _shimmerPos;
   late Animation<double> _exitFade;
   late Animation<double> _exitSlide;
 
-  String _loadingStatus = '';
-  bool _navigating = false;
+  bool   _navigating  = false;
   Timer? _fallbackTimer;
 
+  // ─────────────────────────────────────────────
+  //  Init
+  // ─────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _setupAnimations();
     _startSequence();
     _initializeApp();
-
-    // Timer قابل للإلغاء — يُلغى تلقائياً عند اكتمال التهيئة
-    _fallbackTimer = Timer(const Duration(seconds: 8), () {
+    _fallbackTimer = Timer(const Duration(seconds: 9), () {
       if (mounted && !_navigating) _navigate();
     });
   }
 
   void _setupAnimations() {
-    // --- خلفية النجوم (تتكرر باستمرار) ---
+    // ── background star twinkle ──
     _bgCtrl = AnimationController(
         vsync: this, duration: const Duration(seconds: 4))
       ..repeat();
 
-    // --- القمر يظهر ببطء ويكبر ---
+    // ── crescent ──
     _moonCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1800));
+        vsync: this, duration: const Duration(milliseconds: 2000));
     _moonScale = CurvedAnimation(parent: _moonCtrl, curve: Curves.elasticOut)
         .drive(Tween(begin: 0.0, end: 1.0));
-    _moonGlow = CurvedAnimation(parent: _moonCtrl, curve: Curves.easeOut)
+    _moonGlow  = CurvedAnimation(parent: _moonCtrl, curve: Curves.easeOut)
         .drive(Tween(begin: 0.0, end: 1.0));
 
-    // --- حلقات متموجة (تتكرر) ---
+    // ── ripple rings ──
     _ringCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 2200))
+        vsync: this, duration: const Duration(milliseconds: 2600))
       ..repeat();
 
-    // --- اللوجو ---
+    // ── logo ──
     _logoCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1400));
-    _logoScale = CurvedAnimation(parent: _logoCtrl, curve: Curves.elasticOut)
+        vsync: this, duration: const Duration(milliseconds: 1600));
+    _logoScale  = CurvedAnimation(parent: _logoCtrl, curve: Curves.elasticOut)
         .drive(Tween(begin: 0.0, end: 1.0));
     _logoRotate = CurvedAnimation(parent: _logoCtrl, curve: Curves.easeOutBack)
-        .drive(Tween(begin: -0.3, end: 0.0));
-
-    // --- النص ---
-    _textCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1000));
-    _textFade = CurvedAnimation(parent: _textCtrl, curve: Curves.easeIn)
+        .drive(Tween(begin: -0.25, end: 0.0));
+    _logoGlow   = CurvedAnimation(parent: _logoCtrl,
+            curve: const Interval(0.5, 1.0, curve: Curves.easeOut))
         .drive(Tween(begin: 0.0, end: 1.0));
-    _textSlide = CurvedAnimation(parent: _textCtrl, curve: Curves.easeOut)
-        .drive(Tween(begin: 40.0, end: 0.0));
+
+    // ── text ──
+    _textCtrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1100));
+    _textFade  = CurvedAnimation(parent: _textCtrl, curve: Curves.easeIn)
+        .drive(Tween(begin: 0.0, end: 1.0));
+    _textSlide = CurvedAnimation(parent: _textCtrl, curve: Curves.easeOutCubic)
+        .drive(Tween(begin: 45.0, end: 0.0));
     _basmalahFade = CurvedAnimation(
             parent: _textCtrl,
-            curve: const Interval(0.4, 1.0, curve: Curves.easeIn))
+            curve: const Interval(0.35, 1.0, curve: Curves.easeIn))
         .drive(Tween(begin: 0.0, end: 1.0));
     _basmalahSlide = CurvedAnimation(
             parent: _textCtrl,
-            curve: const Interval(0.4, 1.0, curve: Curves.easeOut))
-        .drive(Tween(begin: -30.0, end: 0.0));
+            curve: const Interval(0.35, 1.0, curve: Curves.easeOut))
+        .drive(Tween(begin: -35.0, end: 0.0));
 
-    // --- loading ---
+    // ── gold shimmer ──
+    _shimmerCtrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 2200))
+      ..repeat();
+    _shimmerPos = CurvedAnimation(parent: _shimmerCtrl, curve: Curves.easeInOut)
+        .drive(Tween(begin: -1.5, end: 2.5));
+
+    // ── arc spinner ──
     _loadingCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1200))
+        vsync: this, duration: const Duration(milliseconds: 1100))
       ..repeat();
 
-    // --- خروج ناعم: تلاشي مع حركة بسيطة للأعلى ---
+    // ── exit ──
     _exitCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
-    );
-
-    final exitCurve = CurvedAnimation(
-      parent: _exitCtrl,
-      curve: Curves.easeOutCubic,
-    );
-
-    _exitFade = exitCurve.drive(
-      Tween<double>(
-        begin: 1.0,
-        end: 0.0,
-      ),
-    );
-
-    _exitSlide = exitCurve.drive(
-      Tween<double>(
-        begin: 0.0,
-        end: -18.0,
-      ),
-    );
+        vsync: this, duration: const Duration(milliseconds: 480));
+    final exitCurve =
+        CurvedAnimation(parent: _exitCtrl, curve: Curves.easeInCubic);
+    _exitFade  = exitCurve.drive(Tween(begin: 1.0, end: 0.0));
+    _exitSlide = exitCurve.drive(Tween(begin: 0.0, end: -24.0));
   }
 
   void _startSequence() async {
-    await Future.delayed(const Duration(milliseconds: 100));
+    await Future.delayed(const Duration(milliseconds: 80));
     if (!mounted) return;
     _moonCtrl.forward();
 
-    await Future.delayed(const Duration(milliseconds: 600));
+    await Future.delayed(const Duration(milliseconds: 550));
     if (!mounted) return;
     _logoCtrl.forward();
 
-    await Future.delayed(const Duration(milliseconds: 900));
+    await Future.delayed(const Duration(milliseconds: 850));
     if (!mounted) return;
     _textCtrl.forward();
   }
 
   Future<void> _initializeApp() async {
-    // نضمن مدة أنيميشن لا أقل من 2.5 ثانية وأقصاها 5 ثواني
     final minTime = Future.delayed(const Duration(seconds: 5));
-
     try {
       final connectivity = await Connectivity().checkConnectivity();
       final isOffline = connectivity == ConnectivityResult.none;
-
       if (!isOffline) {
-        try {
-          await Firebase.initializeApp()
-              .timeout(const Duration(seconds: 4));
-        } catch (e) {
-          debugPrint('Firebase init failed: $e');
-        }
+        await Firebase.initializeApp()
+            .timeout(const Duration(seconds: 4));
       }
-
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        final isFirst = prefs.getBool('is_first_launch') ?? true;
-        if (isFirst) await prefs.setBool('is_first_launch', false);
-      } catch (_) {}
-
+      final prefs = await SharedPreferences.getInstance();
+      final isFirst = prefs.getBool('is_first_launch') ?? true;
+      if (isFirst) await prefs.setBool('is_first_launch', false);
     } catch (e) {
       debugPrint('Splash init error: $e');
     }
-
-    // انتظر حتى تنتهي المدة الدنيا (2.5 ث) قبل الانتقال
     await minTime;
     if (mounted) _navigate();
   }
@@ -176,19 +175,18 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _navigate() async {
     if (_navigating || !mounted) return;
     _navigating = true;
-    _fallbackTimer?.cancel(); // إلغاء المؤقت فور الانتقال
-
+    _fallbackTimer?.cancel();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     await _exitCtrl.forward();
     if (!mounted) return;
-
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => const HomeScreen(),
-        transitionDuration: const Duration(milliseconds: 360),
-        reverseTransitionDuration: const Duration(milliseconds: 260),
-        transitionsBuilder: (_, animation, __, child) => FadeTransition(
-          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+        transitionDuration: const Duration(milliseconds: 400),
+        transitionsBuilder: (_, anim, __, child) => FadeTransition(
+          opacity:
+              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
           child: child,
         ),
       ),
@@ -203,20 +201,26 @@ class _SplashScreenState extends State<SplashScreen>
     _ringCtrl.dispose();
     _logoCtrl.dispose();
     _textCtrl.dispose();
+    _shimmerCtrl.dispose();
     _loadingCtrl.dispose();
     _exitCtrl.dispose();
     super.dispose();
   }
 
+  // ─────────────────────────────────────────────
+  //  BUILD
+  // ─────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
+      backgroundColor: _kBg0,
       body: AnimatedBuilder(
         animation: Listenable.merge([
           _bgCtrl, _moonCtrl, _ringCtrl,
-          _logoCtrl, _textCtrl, _loadingCtrl, _exitCtrl,
+          _logoCtrl, _textCtrl, _shimmerCtrl,
+          _loadingCtrl, _exitCtrl,
         ]),
         builder: (context, _) {
           return FadeTransition(
@@ -226,88 +230,94 @@ class _SplashScreenState extends State<SplashScreen>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                // ===== 1. خلفية تدرج عميق =====
-                _buildBackground(),
+                  // 1 ── Deep gradient background
+                  _buildBackground(),
 
-                // ===== 2. نجوم متحركة =====
-                CustomPaint(
-                  painter: _StarfieldPainter(_bgCtrl.value),
-                  size: Size.infinite,
-                ),
-
-                // ===== 3. حلقات موجية من المركز =====
-                Center(
-                  child: CustomPaint(
-                    painter: _RipplePainter(_ringCtrl.value),
-                    size: Size(size.width * 0.9, size.width * 0.9),
+                  // 2 ── Starfield
+                  CustomPaint(
+                    painter: _StarfieldPainter(_bgCtrl.value),
+                    size: Size.infinite,
                   ),
-                ),
 
-                // ===== 4. قمر هلالي علوي =====
-                Positioned(
-                  top: size.height * 0.08,
-                  right: size.width * 0.08,
-                  child: Transform.scale(
-                    scale: _moonScale.value,
-                    child: _buildCrescentMoon(_moonGlow.value),
+                  // 3 ── Nebula glow (static)
+                  _buildNebula(size),
+
+                  // 4 ── Ripple rings
+                  Center(
+                    child: CustomPaint(
+                      painter: _RipplePainter(_ringCtrl.value),
+                      size: Size(size.width * 0.95, size.width * 0.95),
+                    ),
                   ),
-                ),
 
-                // ===== 5. المحتوى الرئيسي =====
-                Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // البسملة (تنزل من الأعلى)
-                      Transform.translate(
-                        offset: Offset(0, _basmalahSlide.value),
-                        child: Opacity(
-                          opacity: _basmalahFade.value,
-                          child: _buildBasmalah(),
+                  // 5 ── Crescent moon
+                  Positioned(
+                    top: size.height * 0.07,
+                    right: size.width * 0.07,
+                    child: Transform.scale(
+                      scale: _moonScale.value,
+                      child: _buildCrescentMoon(_moonGlow.value),
+                    ),
+                  ),
+
+                  // 6 ── Small decorative stars (corner)
+                  _buildConstellationDots(size),
+
+                  // 7 ── Main content
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // Bismillah (slides down from top)
+                        Transform.translate(
+                          offset: Offset(0, _basmalahSlide.value),
+                          child: Opacity(
+                            opacity: _basmalahFade.value.clamp(0.0, 1.0),
+                            child: _buildBasmalah(),
+                          ),
                         ),
-                      ),
 
-                      const SizedBox(height: 32),
+                        const SizedBox(height: 36),
 
-                      // اللوجو
-                      Transform.scale(
-                        scale: _logoScale.value,
-                        child: Transform.rotate(
-                          angle: _logoRotate.value,
-                          child: _buildLogo(),
+                        // Logo
+                        Transform.scale(
+                          scale: _logoScale.value,
+                          child: Transform.rotate(
+                            angle: _logoRotate.value,
+                            child: _buildLogo(_logoGlow.value),
+                          ),
                         ),
-                      ),
 
-                      const SizedBox(height: 36),
+                        const SizedBox(height: 40),
 
-                      // العنوان والوصف (يصعد من الأسفل)
-                      Transform.translate(
-                        offset: Offset(0, _textSlide.value),
-                        child: Opacity(
-                          opacity: _textFade.value,
-                          child: _buildTitleSection(),
+                        // Title + tagline (slides up)
+                        Transform.translate(
+                          offset: Offset(0, _textSlide.value),
+                          child: Opacity(
+                            opacity: _textFade.value.clamp(0.0, 1.0),
+                            child: _buildTitleSection(),
+                          ),
                         ),
-                      ),
 
-                      const SizedBox(height: 60),
+                        const SizedBox(height: 64),
 
-                      // مؤشر التحميل
-                      Opacity(
-                        opacity: _textFade.value,
-                        child: _buildLoader(),
-                      ),
-                    ],
+                        // Loader
+                        Opacity(
+                          opacity: _textFade.value.clamp(0.0, 1.0),
+                          child: _buildLoader(),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
 
-                // ===== 6. زخرفة سفلية =====
-                Positioned(
-                  bottom: 0, left: 0, right: 0,
-                  child: Opacity(
-                    opacity: _textFade.value,
-                    child: _buildBottomDecor(size),
+                  // 8 ── Bottom arch decoration
+                  Positioned(
+                    bottom: 0, left: 0, right: 0,
+                    child: Opacity(
+                      opacity: _textFade.value.clamp(0.0, 1.0),
+                      child: _buildBottomDecor(size),
+                    ),
                   ),
-                ),
                 ],
               ),
             ),
@@ -317,20 +327,52 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
+  // ─────────────────────────────────────────────
+  //  Widgets
+  // ─────────────────────────────────────────────
   Widget _buildBackground() {
     return Container(
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF060d0a),
-            Color(0xFF0d2018),
-            Color(0xFF1b4332),
-            Color(0xFF0d2018),
-            Color(0xFF060d0a),
-          ],
-          stops: [0.0, 0.25, 0.5, 0.75, 1.0],
+        gradient: RadialGradient(
+          center: Alignment(0.0, 0.1),
+          radius: 1.4,
+          colors: [_kBg2, _kBg1, _kBg0],
+          stops: [0.0, 0.5, 1.0],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNebula(Size size) {
+    return Positioned(
+      top: size.height * 0.15,
+      left: -size.width * 0.3,
+      child: Container(
+        width: size.width * 0.9,
+        height: size.width * 0.9,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              _kBg3.withOpacity(0.18),
+              _kBg3.withOpacity(0.06),
+              Colors.transparent,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConstellationDots(Size size) {
+    return Positioned(
+      top: size.height * 0.03,
+      left: size.width * 0.05,
+      child: SizedBox(
+        width: size.width * 0.5,
+        height: size.height * 0.25,
+        child: CustomPaint(
+          painter: _ConstellationPainter(),
         ),
       ),
     );
@@ -338,8 +380,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   Widget _buildCrescentMoon(double glow) {
     return SizedBox(
-      width: 90,
-      height: 90,
+      width: 100,
+      height: 100,
       child: CustomPaint(
         painter: _CrescentPainter(glow),
       ),
@@ -347,93 +389,154 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Widget _buildBasmalah() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-              color: const Color(0xFFC5A059).withOpacity(0.4), width: 1),
-          top: BorderSide(
-              color: const Color(0xFFC5A059).withOpacity(0.4), width: 1),
+    return Column(
+      children: [
+        // decorative line
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _goldLine(50),
+            Container(
+              width: 5, height: 5,
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _kAccent.withOpacity(0.6),
+                shape: BoxShape.circle,
+              ),
+            ),
+            _goldLine(50),
+          ],
         ),
-      ),
-      child: const Text(
-        'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
-        style: TextStyle(
-          fontFamily: 'Amiri',
-          fontSize: 18,
-          color: Color(0xFFC5A059),
-          height: 1.8,
-          letterSpacing: 1,
+        const SizedBox(height: 10),
+        const Text(
+          'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
+          style: TextStyle(
+            fontFamily: 'Amiri',
+            fontSize: 20,
+            color: _kAccent,
+            height: 1.9,
+            letterSpacing: 1,
+          ),
+          textAlign: TextAlign.center,
         ),
-        textAlign: TextAlign.center,
-      ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _goldLine(50),
+            Container(
+              width: 5, height: 5,
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _kAccent.withOpacity(0.6),
+                shape: BoxShape.circle,
+              ),
+            ),
+            _goldLine(50),
+          ],
+        ),
+      ],
     );
   }
 
-  Widget _buildLogo() {
+  Widget _goldLine(double w) => Container(
+        width: w,
+        height: 1,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Colors.transparent, _kAccent.withOpacity(0.5), Colors.transparent],
+          ),
+        ),
+      );
+
+  Widget _buildLogo(double glow) {
     return Stack(
       alignment: Alignment.center,
       children: [
-        // هالة خارجية
-        Container(
-          width: 180,
-          height: 180,
+        // outer glow halo
+        AnimatedContainer(
+          duration: Duration.zero,
+          width: 200,
+          height: 200,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: RadialGradient(
               colors: [
-                const Color(0xFFC5A059).withOpacity(0.25),
-                const Color(0xFFC5A059).withOpacity(0.05),
+                _kAccent.withOpacity(0.18 * glow),
+                _kAccent.withOpacity(0.06 * glow),
                 Colors.transparent,
               ],
             ),
           ),
         ),
-        // الحلقة الوسطى
+
+        // ring 1
         Container(
-          width: 148,
-          height: 148,
+          width: 158,
+          height: 158,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             border: Border.all(
-              color: const Color(0xFFC5A059).withOpacity(0.25),
-              width: 1.5,
+              color: _kAccent.withOpacity(0.18),
+              width: 1,
             ),
           ),
         ),
-        // الدائرة الرئيسية
+
+        // ring 2 (dashed effect via CustomPaint)
+        SizedBox(
+          width: 174,
+          height: 174,
+          child: CustomPaint(painter: _DashedRingPainter()),
+        ),
+
+        // main circle
         Container(
-          width: 128,
-          height: 128,
+          width: 138,
+          height: 138,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: const RadialGradient(
-              colors: [Color(0xFF2d6a4f), Color(0xFF1b4332), Color(0xFF0d2018)],
+              colors: [_kBg2, _kBg1, _kBg0],
+              stops: [0.0, 0.6, 1.0],
             ),
             border: Border.all(
-              color: const Color(0xFFC5A059).withOpacity(0.6),
-              width: 2,
+              color: _kAccent.withOpacity(0.55),
+              width: 1.8,
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFC5A059).withOpacity(0.35),
-                blurRadius: 40,
-                spreadRadius: 8,
+                color: _kAccent.withOpacity(0.28 * glow),
+                blurRadius: 50,
+                spreadRadius: 6,
               ),
               BoxShadow(
-                color: const Color(0xFF1b4332).withOpacity(0.8),
+                color: _kBg3.withOpacity(0.6),
                 blurRadius: 20,
                 spreadRadius: 2,
               ),
             ],
           ),
-          child: const Center(
-            child: Icon(
-              Icons.mosque_rounded,
-              size: 64,
-              color: Color(0xFFC5A059),
-            ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // mosque icon
+              const Icon(
+                Icons.mosque_rounded,
+                size: 68,
+                color: _kAccent,
+              ),
+              // shimmer overlay clipped to icon area
+              ClipOval(
+                child: SizedBox(
+                  width: 138,
+                  height: 138,
+                  child: CustomPaint(
+                    painter: _ShimmerPainter(_shimmerPos.value),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -443,91 +546,86 @@ class _SplashScreenState extends State<SplashScreen>
   Widget _buildTitleSection() {
     return Column(
       children: [
-        // اسم التطبيق
+        // app name with gold shimmer shader
         ShaderMask(
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [
-              Color(0xFFd4a84b),
-              Color(0xFFF0C060),
-              Color(0xFFd4a84b),
-            ],
-          ).createShader(bounds),
+          shaderCallback: (bounds) {
+            final pos = _shimmerPos.value;
+            return LinearGradient(
+              begin: Alignment(pos - 1, 0),
+              end: Alignment(pos + 1, 0),
+              colors: const [_kGold1, _kGold2, _kGold2, _kGold1],
+              stops: const [0.0, 0.45, 0.55, 1.0],
+            ).createShader(bounds);
+          },
           child: const Text(
             'دليلك',
             style: TextStyle(
               fontFamily: 'Amiri',
-              fontSize: 70,
+              fontSize: 76,
               fontWeight: FontWeight.bold,
               color: Colors.white,
               letterSpacing: 6,
               height: 1,
               shadows: [
-                Shadow(color: Color(0xFFC5A059), blurRadius: 25),
-                Shadow(color: Color(0xFFC5A059), blurRadius: 50),
+                Shadow(color: _kAccent, blurRadius: 30),
+                Shadow(color: _kAccent, blurRadius: 60),
               ],
             ),
           ),
         ),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
 
-        // الخط الفاصل
+        // ornament divider
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 40, height: 1,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [
-                  Colors.transparent,
-                  const Color(0xFFC5A059).withOpacity(0.7),
-                ]),
+            _goldLine(44),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 4, height: 4,
+                      decoration: const BoxDecoration(
+                          color: _kAccent, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Container(width: 6, height: 6,
+                      decoration: const BoxDecoration(
+                          color: _kAccent, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Container(width: 4, height: 4,
+                      decoration: const BoxDecoration(
+                          color: _kAccent, shape: BoxShape.circle)),
+                ],
               ),
             ),
-            Container(
-              width: 6, height: 6,
-              margin: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: const BoxDecoration(
-                color: Color(0xFFC5A059),
-                shape: BoxShape.circle,
-              ),
-            ),
-            Container(
-              width: 40, height: 1,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [
-                  const Color(0xFFC5A059).withOpacity(0.7),
-                  Colors.transparent,
-                ]),
-              ),
-            ),
+            _goldLine(44),
           ],
         ),
 
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
 
-        // الوصف
+        // tagline pill
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                const Color(0xFFC5A059).withOpacity(0.12),
-                const Color(0xFF1b4332).withOpacity(0.2),
-                const Color(0xFFC5A059).withOpacity(0.12),
+                _kAccent.withOpacity(0.1),
+                _kBg3.withOpacity(0.2),
+                _kAccent.withOpacity(0.1),
               ],
             ),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: const Color(0xFFC5A059).withOpacity(0.25),
-            ),
+            border: Border.all(color: _kAccent.withOpacity(0.22), width: 1),
           ),
           child: const Text(
             'تطبيقك الإسلامي الشامل',
             style: TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 17,
-              color: Colors.white70,
+              fontSize: 16,
+              color: Colors.white60,
               letterSpacing: 2,
             ),
           ),
@@ -540,24 +638,20 @@ class _SplashScreenState extends State<SplashScreen>
     return Column(
       children: [
         SizedBox(
-          width: 48,
-          height: 48,
+          width: 52,
+          height: 52,
           child: CustomPaint(
             painter: _ArcLoaderPainter(_loadingCtrl.value),
           ),
         ),
-        const SizedBox(height: 14),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 400),
-          child: Text(
-            _loadingStatus.isEmpty ? 'جاري التحميل...' : _loadingStatus,
-            key: ValueKey(_loadingStatus),
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 13,
-              color: Colors.white.withOpacity(0.45),
-              letterSpacing: 2,
-            ),
+        const SizedBox(height: 16),
+        Text(
+          'جاري التحميل...',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 12,
+            color: Colors.white.withOpacity(0.35),
+            letterSpacing: 2.5,
           ),
         ),
       ],
@@ -566,31 +660,32 @@ class _SplashScreenState extends State<SplashScreen>
 
   Widget _buildBottomDecor(Size size) {
     return SizedBox(
-      height: 100,
+      height: 110,
       child: CustomPaint(
         painter: _BottomArchPainter(),
-        size: Size(size.width, 100),
+        size: Size(size.width, 110),
       ),
     );
   }
 }
 
-// ================================================================
-// ===== Painters ====
-// ================================================================
+// ═════════════════════════════════════════════
+//  PAINTERS
+// ═════════════════════════════════════════════
 
-/// نجوم متحركة تتلألأ
+/// Twinkling starfield — density & size improved
 class _StarfieldPainter extends CustomPainter {
   final double t;
   _StarfieldPainter(this.t);
 
-  static final _stars = List.generate(55, (i) {
-    final rnd = Random(i * 7 + 3);
+  static final _stars = List.generate(80, (i) {
+    final rnd = Random(i * 13 + 7);
     return (
-      x: rnd.nextDouble(),
-      y: rnd.nextDouble(),
-      r: rnd.nextDouble() * 2.2 + 0.4,
+      x:     rnd.nextDouble(),
+      y:     rnd.nextDouble(),
+      r:     rnd.nextDouble() * 2.4 + 0.3,
       phase: rnd.nextDouble(),
+      gold:  rnd.nextDouble() > 0.82,  // 18% gold stars
     );
   });
 
@@ -598,15 +693,32 @@ class _StarfieldPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     for (final s in _stars) {
       final blink = (sin((t + s.phase) * 2 * pi) * 0.5 + 0.5);
-      final paint = Paint()
-        ..color = Color.lerp(
-          const Color(0xFFC5A059).withOpacity(0.15),
-          const Color(0xFFFFFFFF).withOpacity(0.7),
-          blink,
-        )!
-        ..style = PaintingStyle.fill;
+      final baseColor = s.gold
+          ? Color.lerp(
+              _kAccent.withOpacity(0.1),
+              _kAccent.withOpacity(0.75),
+              blink)!
+          : Color.lerp(
+              Colors.white.withOpacity(0.05),
+              Colors.white.withOpacity(0.65),
+              blink)!;
+
+      // draw glow for bigger stars
+      if (s.r > 1.5) {
+        canvas.drawCircle(
+          Offset(s.x * size.width, s.y * size.height),
+          s.r * 2.5,
+          Paint()
+            ..color = baseColor.withOpacity(baseColor.opacity * 0.3)
+            ..maskFilter =
+                const MaskFilter.blur(BlurStyle.normal, 3),
+        );
+      }
       canvas.drawCircle(
-          Offset(s.x * size.width, s.y * size.height), s.r, paint);
+        Offset(s.x * size.width, s.y * size.height),
+        s.r,
+        Paint()..color = baseColor,
+      );
     }
   }
 
@@ -614,7 +726,7 @@ class _StarfieldPainter extends CustomPainter {
   bool shouldRepaint(_StarfieldPainter old) => old.t != t;
 }
 
-/// حلقات موجية تتمدد من المركز
+/// Expanding ripple rings from center
 class _RipplePainter extends CustomPainter {
   final double t;
   _RipplePainter(this.t);
@@ -622,17 +734,20 @@ class _RipplePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final maxR = size.width / 2;
+    final maxR   = size.width / 2;
 
-    for (int i = 0; i < 4; i++) {
-      final progress = ((t + i * 0.25) % 1.0);
-      final radius = progress * maxR;
-      final opacity = (1.0 - progress) * 0.18;
-      final paint = Paint()
-        ..color = const Color(0xFFC5A059).withOpacity(opacity)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5;
-      canvas.drawCircle(center, radius, paint);
+    for (int i = 0; i < 5; i++) {
+      final progress = ((t + i * 0.2) % 1.0);
+      final radius   = progress * maxR;
+      final opacity  = (1.0 - progress) * 0.14;
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..color = _kAccent.withOpacity(opacity)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
     }
   }
 
@@ -640,7 +755,7 @@ class _RipplePainter extends CustomPainter {
   bool shouldRepaint(_RipplePainter old) => old.t != t;
 }
 
-/// قمر هلالي ذهبي مع هالة ضوء
+/// Golden crescent moon with richer glow
 class _CrescentPainter extends CustomPainter {
   final double glow;
   _CrescentPainter(this.glow);
@@ -649,43 +764,181 @@ class _CrescentPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
     final cy = size.height / 2;
-    final r = size.width / 2;
+    final r  = size.width / 2;
 
-    // هالة خارجية
-    final glowPaint = Paint()
-      ..color = const Color(0xFFC5A059).withOpacity(glow * 0.3)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
-    canvas.drawCircle(Offset(cx, cy), r * 0.9, glowPaint);
+    // outer glow
+    canvas.drawCircle(
+      Offset(cx, cy),
+      r * 0.88,
+      Paint()
+        ..color = _kAccent.withOpacity(glow * 0.28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
+    );
 
-    // القمر الكامل
-    final moonPath = Path()..addOval(Rect.fromCircle(
-        center: Offset(cx, cy), radius: r * 0.72));
+    // inner glow
+    canvas.drawCircle(
+      Offset(cx, cy),
+      r * 0.6,
+      Paint()
+        ..color = _kGold2.withOpacity(glow * 0.15)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+    );
 
-    // الدائرة المقطوعة (تعطي شكل الهلال)
-    final cutPath = Path()..addOval(Rect.fromCircle(
-        center: Offset(cx - r * 0.26, cy - r * 0.06), radius: r * 0.62));
-
-    final crescentPath =
+    // crescent shape
+    final moonPath = Path()
+      ..addOval(Rect.fromCircle(
+          center: Offset(cx, cy), radius: r * 0.74));
+    final cutPath = Path()
+      ..addOval(Rect.fromCircle(
+          center: Offset(cx - r * 0.28, cy - r * 0.06),
+          radius: r * 0.63));
+    final crescent =
         Path.combine(PathOperation.difference, moonPath, cutPath);
 
-    final paint = Paint()
-      ..color = const Color(0xFFC5A059).withOpacity(0.85 * glow)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(crescentPath, paint);
+    // fill
+    canvas.drawPath(
+      crescent,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            _kGold2.withOpacity(0.9 * glow),
+            _kAccent.withOpacity(0.8 * glow),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(Rect.fromCircle(center: Offset(cx, cy), radius: r))
+        ..style = PaintingStyle.fill,
+    );
 
-    // بريق على حافة القمر
-    final shimmerPaint = Paint()
-      ..color = Colors.white.withOpacity(0.35 * glow)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    canvas.drawPath(crescentPath, shimmerPaint);
+    // rim highlight
+    canvas.drawPath(
+      crescent,
+      Paint()
+        ..color = Colors.white.withOpacity(0.3 * glow)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+
+    // small star near moon
+    final starX = cx + r * 0.55;
+    final starY = cy - r * 0.52;
+    canvas.drawCircle(
+      Offset(starX, starY),
+      2.5,
+      Paint()
+        ..color = Colors.white.withOpacity(0.7 * glow)
+        ..maskFilter =
+            const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawCircle(
+      Offset(starX, starY),
+      1.4,
+      Paint()..color = Colors.white.withOpacity(0.9 * glow),
+    );
   }
 
   @override
   bool shouldRepaint(_CrescentPainter old) => old.glow != glow;
 }
 
-/// مؤشر تحميل دائري بذيل ذهبي
+/// Dashed outer ring around logo
+class _DashedRingPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 1;
+    const dashCount = 36;
+    const dashLen   = 0.08;
+    final paint = Paint()
+      ..color = _kAccent.withOpacity(0.22)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..strokeCap = StrokeCap.round;
+
+    for (int i = 0; i < dashCount; i++) {
+      final startAngle = (i / dashCount) * 2 * pi;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        startAngle,
+        dashLen,
+        false,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter _) => false;
+}
+
+/// Shimmer sweep over logo circle
+class _ShimmerPainter extends CustomPainter {
+  final double pos;
+  _ShimmerPainter(this.pos);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, h),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment(pos - 0.6, -1),
+          end:   Alignment(pos + 0.6, 1),
+          colors: [
+            Colors.transparent,
+            Colors.white.withOpacity(0.07),
+            Colors.white.withOpacity(0.12),
+            Colors.white.withOpacity(0.07),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.3, 0.5, 0.7, 1.0],
+        ).createShader(Rect.fromLTWH(0, 0, w, h)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ShimmerPainter old) => old.pos != pos;
+}
+
+/// Small constellation dot pattern (top-left)
+class _ConstellationPainter extends CustomPainter {
+  static final _pts = List.generate(12, (i) {
+    final rnd = Random(i * 31 + 5);
+    return Offset(rnd.nextDouble(), rnd.nextDouble());
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = _kAccent.withOpacity(0.35)
+      ..strokeWidth = 0.6;
+
+    final dotPaint = Paint()..color = _kAccent.withOpacity(0.5);
+
+    // connect nearby points
+    for (int i = 0; i < _pts.length; i++) {
+      for (int j = i + 1; j < _pts.length; j++) {
+        final a = Offset(_pts[i].dx * size.width,  _pts[i].dy * size.height);
+        final b = Offset(_pts[j].dx * size.width,  _pts[j].dy * size.height);
+        if ((a - b).distance < size.width * 0.35) {
+          canvas.drawLine(a, b, paint);
+        }
+      }
+      canvas.drawCircle(
+        Offset(_pts[i].dx * size.width, _pts[i].dy * size.height),
+        1.6,
+        dotPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter _) => false;
+}
+
+/// Arc spinner with glowing dot at tip
 class _ArcLoaderPainter extends CustomPainter {
   final double t;
   _ArcLoaderPainter(this.t);
@@ -695,47 +948,41 @@ class _ArcLoaderPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2 - 4;
 
-    // الدائرة الخلفية
+    // track
     canvas.drawCircle(
         center, radius,
         Paint()
-          ..color = Colors.white.withOpacity(0.08)
+          ..color = Colors.white.withOpacity(0.07)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3);
+          ..strokeWidth = 2.5);
 
-    // القوس المتحرك
+    // arc
     final startAngle = t * 2 * pi - pi / 2;
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius),
       startAngle,
-      pi * 1.4,
+      pi * 1.5,
       false,
       Paint()
         ..shader = SweepGradient(
           startAngle: startAngle,
-          endAngle: startAngle + pi * 1.4,
-          colors: const [
-            Color(0xFFC5A059),
-            Color(0xFFFFE082),
-            Color(0xFFC5A059),
-          ],
+          endAngle:   startAngle + pi * 1.5,
+          colors: const [_kGold1, _kGold2, _kGold1],
         ).createShader(Rect.fromCircle(center: center, radius: radius))
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
+        ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round,
     );
 
-    // نقطة متوهجة عند رأس القوس
-    final dotAngle = startAngle + pi * 1.4;
+    // glowing tip dot
+    final dotAngle = startAngle + pi * 1.5;
     final dotX = center.dx + radius * cos(dotAngle);
     final dotY = center.dy + radius * sin(dotAngle);
-    canvas.drawCircle(
-        Offset(dotX, dotY), 4,
+    canvas.drawCircle(Offset(dotX, dotY), 5,
         Paint()
-          ..color = const Color(0xFFFFE082)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-    canvas.drawCircle(
-        Offset(dotX, dotY), 2.5,
+          ..color = _kGold2.withOpacity(0.5)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    canvas.drawCircle(Offset(dotX, dotY), 2.8,
         Paint()..color = Colors.white);
   }
 
@@ -743,44 +990,41 @@ class _ArcLoaderPainter extends CustomPainter {
   bool shouldRepaint(_ArcLoaderPainter old) => old.t != t;
 }
 
-/// قوس زخرفي في الأسفل
+/// Bottom arch with gold edge line
 class _BottomArchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
+    final fill = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.transparent,
-          const Color(0xFFC5A059).withOpacity(0.06),
-        ],
+        end:   Alignment.bottomCenter,
+        colors: [Colors.transparent, _kAccent.withOpacity(0.055)],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
 
     final path = Path()
-      ..moveTo(0, size.height * 0.6)
+      ..moveTo(0, size.height * 0.55)
       ..quadraticBezierTo(
-          size.width / 2, 0, size.width, size.height * 0.6)
+          size.width / 2, 0, size.width, size.height * 0.55)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
       ..close();
 
-    canvas.drawPath(path, paint);
+    canvas.drawPath(path, fill);
 
-    // خط ذهبي رفيع
+    // gold arch line
     canvas.drawPath(
       Path()
-        ..moveTo(size.width * 0.15, size.height * 0.58)
+        ..moveTo(size.width * 0.1, size.height * 0.52)
         ..quadraticBezierTo(
-            size.width / 2, size.height * 0.05,
-            size.width * 0.85, size.height * 0.58),
+            size.width / 2, size.height * 0.03,
+            size.width * 0.9, size.height * 0.52),
       Paint()
-        ..color = const Color(0xFFC5A059).withOpacity(0.2)
+        ..color = _kAccent.withOpacity(0.18)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
+        ..strokeWidth = 1.0,
     );
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  bool shouldRepaint(covariant CustomPainter _) => false;
 }

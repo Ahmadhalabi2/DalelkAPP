@@ -88,44 +88,62 @@ class DalelkApp extends StatelessWidget {
       theme: ThemeService.lightTheme,
       darkTheme: ThemeService.darkTheme,
       themeMode: themeService.themeMode,
+      // ── أداء: انتقالات أسرع ──
+      builder: (context, child) => RepaintBoundary(child: child!),
       initialRoute: '/',
-      routes: {
-        '/': (context) => const SplashScreen(),
-        '/home': (context) => const HomeScreen(),
-        '/quran': (context) => const QuranScreen(),
-        '/masbaha': (context) => const MasbahaScreen(),
-        '/azkar': (context) => const AzkarScreen(),
-        '/prayer-times': (context) => const PrayerTimesScreen(),
-        '/duaa': (context) => const DuaaScreen(),
-        '/about': (context) => const AboutScreen(),
-        '/contact': (context) => const ContactScreen(),
-        '/asma-allah': (context) => const AsmaAllahScreen(),
-        '/qibla': (context) => const QiblaScreen(),
-        '/settings': (context) => const SettingsScreen(),
-        '/islamic-calendar': (context) => const IslamicCalendarScreen(),
-        '/quiz': (context) => const IslamicQuizScreen(),
-        '/quran-tracker': (context) => const QuranTrackerScreen(),
-        '/quran-search': (context) => const QuranSearchScreen(),
-      },
+      // ── Page transition أسرع وأنعم ──
       onGenerateRoute: (settings) {
+        // ── Quran page routes ──
         if (settings.name?.startsWith('/quran/page/') ?? false) {
           final pageNumber = int.tryParse(settings.name!.split('/').last);
           if (pageNumber != null) {
-            return MaterialPageRoute(
-              builder: (context) =>
-                  SurahDetailScreen(pageNumber: pageNumber),
-            );
+            return _smoothRoute(SurahDetailScreen(pageNumber: pageNumber));
           }
         } else if (settings.name?.startsWith('/quran/') ?? false) {
           final id = int.tryParse(settings.name!.split('/').last);
           if (id != null) {
-            return MaterialPageRoute(
-              builder: (context) => SurahDetailScreen(surahNumber: id),
-            );
+            return _smoothRoute(SurahDetailScreen(surahNumber: id));
           }
         }
+
+        // ── Named routes ──
+        final routes = <String, Widget Function()>{
+          '/': ()                => const SplashScreen(),
+          '/home': ()            => const HomeScreen(),
+          '/quran': ()           => const QuranScreen(),
+          '/masbaha': ()         => const MasbahaScreen(),
+          '/azkar': ()           => const AzkarScreen(),
+          '/prayer-times': ()    => const PrayerTimesScreen(),
+          '/duaa': ()            => const DuaaScreen(),
+          '/about': ()           => const AboutScreen(),
+          '/contact': ()         => const ContactScreen(),
+          '/asma-allah': ()      => const AsmaAllahScreen(),
+          '/qibla': ()           => const QiblaScreen(),
+          '/settings': ()        => const SettingsScreen(),
+          '/islamic-calendar': ()=> const IslamicCalendarScreen(),
+          '/quiz': ()            => const IslamicQuizScreen(),
+          '/quran-tracker': ()   => const QuranTrackerScreen(),
+          '/quran-search': ()    => const QuranSearchScreen(),
+        };
+
+        final builder = routes[settings.name];
+        if (builder != null) return _smoothRoute(builder());
         return null;
       },
+    );
+  }
+
+  /// انتقال سريع 220ms مع fade بدل الـ default 300ms
+  static PageRouteBuilder _smoothRoute(Widget page) {
+    return PageRouteBuilder(
+      pageBuilder: (_, __, ___) => page,
+      transitionDuration: const Duration(milliseconds: 220),
+      reverseTransitionDuration: const Duration(milliseconds: 180),
+      transitionsBuilder: (_, animation, __, child) => FadeTransition(
+        opacity: CurvedAnimation(
+            parent: animation, curve: Curves.easeOut),
+        child: child,
+      ),
     );
   }
 }
