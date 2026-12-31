@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +9,7 @@ class ReviewService {
 
   /// يُستدعى عند كل فتح للتطبيق — يطلب التقييم تلقائياً بعد 3 مرات
   static Future<void> checkAndRequestReview() async {
+    if (kIsWeb) return;
     try {
       final prefs   = await SharedPreferences.getInstance();
       final reviewed = prefs.getBool(_reviewedKey) ?? false;

@@ -1,29 +1,29 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'recitation_files.dart';
 
 /// قائمة القراء المتاحين من everyayah.com
 class QuranReciter {
   final String id;
   final String nameAr;
-  final String nameEn;
   final String subfolder; // اسم المجلد في everyayah.com
 
   const QuranReciter({
     required this.id,
     required this.nameAr,
-    required this.nameEn,
     required this.subfolder,
   });
 }
 
 const List<QuranReciter> kReciters = [
-  QuranReciter(id: 'husary',      nameAr: 'محمود خليل الحصري',  nameEn: 'Al-Husary',       subfolder: 'Husary_64kbps'),
-  QuranReciter(id: 'mishary',     nameAr: 'مشاري راشد العفاسي', nameEn: 'Mishary Alafasy',  subfolder: 'Alafasy_64kbps'),
-  QuranReciter(id: 'sudais',      nameAr: 'عبد الرحمن السديس',  nameEn: 'Al-Sudais',        subfolder: 'Abdurrahmaan_As-Sudais_192kbps'),
-  QuranReciter(id: 'ghamdi',      nameAr: 'سعد الغامدي',        nameEn: 'Al-Ghamdi',        subfolder: 'Ghamadi_40kbps'),
-  QuranReciter(id: 'minshawi',    nameAr: 'محمد صديق المنشاوي', nameEn: 'Al-Minshawi',      subfolder: 'Minshawy_Murattal_128kbps'),
-  QuranReciter(id: 'ajamy',       nameAr: 'أحمد العجمي',        nameEn: 'Al-Ajamy',         subfolder: 'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah'),
+  QuranReciter(id: 'husary',      nameAr: 'محمود خليل الحصري',       subfolder: 'Husary_64kbps'),
+  QuranReciter(id: 'mishary',     nameAr: 'مشاري راشد العفاسي',  subfolder: 'Alafasy_64kbps'),
+  QuranReciter(id: 'sudais',      nameAr: 'عبد الرحمن السديس',        subfolder: 'Abdurrahmaan_As-Sudais_192kbps'),
+  QuranReciter(id: 'ghamdi',      nameAr: 'سعد الغامدي',        subfolder: 'Ghamadi_40kbps'),
+  QuranReciter(id: 'minshawi',    nameAr: 'محمد صديق المنشاوي',      subfolder: 'Minshawy_Murattal_128kbps'),
+  QuranReciter(id: 'ajamy',       nameAr: 'أحمد العجمي',         subfolder: 'ahmed_ibn_ali_al_ajamy_128kbps'),
 ];
 
 class QuranAudioService extends ChangeNotifier {
@@ -38,9 +38,10 @@ class QuranAudioService extends ChangeNotifier {
   bool _isLoading = false;
   int _currentSurah = 0;
   int _currentAyah  = 0;
+  int _surahAyahCount = 0; // 0 = لا توجد سورة في قائمة التشغيل
+  int _playlistStart  = 1;
   QuranReciter _reciter = kReciters[1]; // مشاري افتراضياً
   double _speed = 1.0;
-  Duration _position = Duration.zero;
   Duration _duration  = Duration.zero;
   String? _error;
 
@@ -51,21 +52,27 @@ class QuranAudioService extends ChangeNotifier {
   int  get currentAyah  => _currentAyah;
   QuranReciter get reciter => _reciter;
   double get speed        => _speed;
-  Duration get position   => _position;
   Duration get duration   => _duration;
   String?  get error      => _error;
   AudioPlayer get player  => _player;
 
   void init() {
     _player.playerStateStream.listen((state) {
-      _isPlaying = state.playing;
+      final completed = state.processingState == ProcessingState.completed;
+      if (completed && _currentSurah != 0) {
+        stop();
+        return;
+      }
+      _isPlaying = state.playing && !completed;
       _isLoading = state.processingState == ProcessingState.loading ||
                    state.processingState == ProcessingState.buffering;
       notifyListeners();
     });
 
-    _player.positionStream.listen((pos) {
-      _position = pos;
+    // رقم الآية أثناء تشغيل السورة
+    _player.currentIndexStream.listen((idx) {
+      if (idx == null || _surahAyahCount == 0) return;
+      _currentAyah = _playlistStart + idx;
       notifyListeners();
     });
 
@@ -75,7 +82,7 @@ class QuranAudioService extends ChangeNotifier {
     });
 
     _player.playbackEventStream.listen((_) {}, onError: (e, _) {
-      _error = 'خطأ في التشغيل';
+      _error = 'انقطع التشغيل. تأكد من الإنترنت.';
       _isLoading = false;
       notifyListeners();
     });
@@ -93,68 +100,42 @@ class QuranAudioService extends ChangeNotifier {
 
   /// بناء رابط الصوت لآية محددة
   /// صيغة everyayah.com: https://everyayah.com/data/{subfolder}/{surah3digit}{ayah3digit}.mp3
-  String _buildUrl(int surah, int ayah) {
-    final s = surah.toString().padLeft(3, '0');
-    final a = ayah.toString().padLeft(3, '0');
-    return 'https://everyayah.com/data/${_reciter.subfolder}/$s$a.mp3';
-  }
-
-  /// تشغيل آية محددة
-  Future<void> playAyah(int surah, int ayah) async {
-    try {
-      _error     = null;
-      _isLoading = true;
-      _currentSurah = surah;
-      _currentAyah  = ayah;
-      notifyListeners();
-
-      await _player.stop();
-      await _player.setAudioSource(
-        AudioSource.uri(Uri.parse(_buildUrl(surah, ayah))),
-      );
-      await _player.setSpeed(_speed);
-      await _player.play();
-    } catch (e) {
-      _error     = 'تعذّر تحميل الصوت';
-      _isLoading = false;
-      notifyListeners();
-      debugPrint('Audio error: $e');
+  /// الملف المنزّل إن وُجد، وإلا البث من everyayah.com.
+  Future<AudioSource> _source(int surah, int ayah) async {
+    if (!kIsWeb) {
+      final f = await RecitationFiles.instance.file(_reciter.subfolder, surah, ayah);
+      if (await f.exists()) return AudioSource.file(f.path);
     }
+    return AudioSource.uri(Uri.parse('https://everyayah.com/data/'
+        '${_reciter.subfolder}/${RecitationFiles.fileName(surah, ayah)}'));
   }
 
-  /// تشغيل سورة كاملة (playlist)
+  /// تشغيل سورة كاملة ابتداءً من آية محددة
   Future<void> playSurah(int surah, int ayahCount, {int startAyah = 1}) async {
     try {
       _error     = null;
       _isLoading = true;
+      _surahAyahCount = 0; // تجاهل مؤشر القائمة القديمة أثناء التبديل
+      _currentSurah   = 0;
+      await _player.stop();
+
       _currentSurah = surah;
       _currentAyah  = startAyah;
       notifyListeners();
 
-      await _player.stop();
-
-      final sources = List.generate(
-        ayahCount - startAyah + 1,
-        (i) => AudioSource.uri(
-            Uri.parse(_buildUrl(surah, startAyah + i))),
-      );
-
-      await _player.setAudioSource(
-        ConcatenatingAudioSource(children: sources),
-      );
+      await _player.setAudioSources([
+        for (var a = startAyah; a <= ayahCount; a++)
+          await _source(surah, a),
+      ]);
+      _playlistStart  = startAyah;
+      _surahAyahCount = ayahCount;
       await _player.setSpeed(_speed);
-      await _player.play();
-
-      // تحديث رقم الآية عند التنقل
-      _player.currentIndexStream.listen((idx) {
-        if (idx != null) {
-          _currentAyah = startAyah + idx;
-          notifyListeners();
-        }
-      });
+      // play() لا تكتمل إلا بانتهاء التلاوة، فلا ننتظرها
+      unawaited(_player.play());
     } catch (e) {
-      _error     = 'تعذّر تحميل السورة';
+      _error     = 'تعذّر التشغيل. تأكد من الإنترنت، أو نزّل السورة لتسمعها بدونه.';
       _isLoading = false;
+      _currentSurah = 0;
       notifyListeners();
       debugPrint('Surah audio error: $e');
     }
@@ -163,9 +144,10 @@ class QuranAudioService extends ChangeNotifier {
   Future<void> pause()  async => await _player.pause();
   Future<void> resume() async => await _player.play();
   Future<void> stop()   async {
+    _currentSurah   = 0;
+    _currentAyah    = 0;
+    _surahAyahCount = 0;
     await _player.stop();
-    _currentSurah = 0;
-    _currentAyah  = 0;
     notifyListeners();
   }
 
@@ -186,7 +168,9 @@ class QuranAudioService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('reciter_id', r.id);
     notifyListeners();
-    if (_isPlaying) await playAyah(_currentSurah, _currentAyah);
+    if (_surahAyahCount > 0) {
+      await playSurah(_currentSurah, _surahAyahCount, startAyah: _currentAyah);
+    }
   }
 
   @override

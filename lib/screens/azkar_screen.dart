@@ -1,354 +1,191 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../models/models.dart';
 import '../services/azkar_api.dart';
-import '../widgets/app_drawer.dart';
-import '../widgets/bottom_nav_bar.dart';
+import '../services/share_service.dart';
+import '../widgets/kit.dart';
 
-class AzkarScreen extends StatefulWidget {
+class AzkarScreen extends StatelessWidget {
   const AzkarScreen({super.key});
 
-  @override
-  State<AzkarScreen> createState() => _AzkarScreenState();
-}
-
-class _AzkarScreenState extends State<AzkarScreen> {
-  String activeTab = 'morning';
-  Map<String, List<Zikr>> azkarData = {};
-  bool isLoading = true;
-
-  final List<Map<String, dynamic>> tabs = [
-    {'key': 'morning', 'label': 'أذكار الصباح', 'icon': FontAwesomeIcons.sun},
-    {'key': 'evening', 'label': 'أذكار المساء', 'icon': FontAwesomeIcons.moon},
-    {'key': 'sleep', 'label': 'أذكار النوم', 'icon': FontAwesomeIcons.bed},
-    {'key': 'tasbih', 'label': 'التسبيح', 'icon': FontAwesomeIcons.star},
-    {'key': 'afterPrayer', 'label': 'بعد الصلاة', 'icon': FontAwesomeIcons.handsPraying},
-    {'key': 'general', 'label': 'أذكار عامة', 'icon': FontAwesomeIcons.bookOpen},
+  static const _tabs = [
+    ('morning', 'الصباح'),
+    ('evening', 'المساء'),
+    ('sleep', 'النوم'),
+    ('afterPrayer', 'بعد الصلاة'),
+    ('tasbih', 'التسبيح'),
+    ('general', 'عامة'),
   ];
 
+  /// يفتح على أذكار الوقت الحالي.
+  static int _initial(int hour) => switch (hour) {
+        >= 3 && < 14 => 0,
+        >= 14 && < 21 => 1,
+        _ => 2,
+      };
+
   @override
-  void initState() {
-    super.initState();
-    loadAzkar();
-  }
-
-  Future<void> loadAzkar() async {
-    final data = await AzkarApi.getAzkar();
-    setState(() {
-      azkarData = data;
-      isLoading = false;
-    });
-  }
-
-  void _copyZikr(Zikr zikr) {
-    final text = '${zikr.text}\n(${zikr.count} مرة)'
-        '${zikr.reference != null ? '\n[${zikr.reference}]' : ''}';
-    Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(Icons.check_circle, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text('تم نسخ الذكر'),
-          ],
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return DefaultTabController(
+      length: _tabs.length,
+      initialIndex: _initial(DateTime.now().hour),
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الأذكار'),
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            dividerColor: p.line,
+            labelStyle: const TextStyle(
+                fontFamily: kTextFont, fontSize: 15, fontWeight: FontWeight.w600),
+            tabs: [for (final (_, label) in _tabs) Tab(text: label)],
+          ),
         ),
-        backgroundColor: const Color(0xFF1b4332),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(16),
+        body: FutureBuilder(
+          future: AzkarApi.getAzkar(),
+          builder: (context, snap) => snap.hasData
+              ? TabBarView(children: [
+                  for (final (key, _) in _tabs)
+                    _ZikrList(snap.data![key] ?? const [], key: PageStorageKey(key)),
+                ])
+              : const SizedBox.shrink(),
+        ),
       ),
     );
   }
+}
 
-  void _shareZikr(Zikr zikr) {
-    final text = '${zikr.text}\n\n'
-        '📿 العدد: ${zikr.count} مرة'
-        '${zikr.reference != null ? '\n📚 المرجع: ${zikr.reference}' : ''}'
-        '${zikr.benefit != null ? '\n✨ الفائدة: ${zikr.benefit}' : ''}'
-        '\n\nمن تطبيق دليلك 🌙';
-    Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(Icons.share, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text('تم نسخ الذكر للمشاركة'),
-          ],
-        ),
-        backgroundColor: const Color(0xFFC5A059),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(16),
-      ),
-    );
+class _ZikrList extends StatefulWidget {
+  final List<Zikr> azkar;
+  const _ZikrList(this.azkar, {super.key});
+  @override
+  State<_ZikrList> createState() => _ZikrListState();
+}
+
+class _ZikrListState extends State<_ZikrList>
+    with AutomaticKeepAliveClientMixin {
+  late final _left = [for (final z in widget.azkar) z.count];
+
+  @override
+  bool get wantKeepAlive => true;
+
+  void _tap(int i) {
+    if (_left[i] == 0) return;
+    setState(() => _left[i]--);
+    _left[i] == 0
+        ? HapticFeedback.mediumImpact()
+        : HapticFeedback.selectionClick();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF121212) : const Color(0xFFF9F7F2);
-
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        title: const Text('الأذكار اليومية',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        foregroundColor: const Color(0xFF1b4332),
-        elevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(
-              color: isDark ? Colors.grey[800] : Colors.grey[300], height: 1),
-        ),
-      ),
-      drawer: const AppDrawer(),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF1b4332)))
-          : Column(
-              children: [
-                // ===== Tabs =====
-                Container(
-                  height: 58,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    itemCount: tabs.length,
-                    itemBuilder: (context, index) {
-                      final tab = tabs[index];
-                      final isActive = activeTab == tab['key'];
-                      return GestureDetector(
-                        onTap: () => setState(
-                            () => activeTab = tab['key'] as String),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 8),
-                          decoration: BoxDecoration(
-                            gradient: isActive
-                                ? const LinearGradient(
-                                    colors: [
-                                      Color(0xFF1b4332),
-                                      Color(0xFF2d6a4f)
-                                    ],
-                                  )
-                                : null,
-                            color: isActive
-                                ? null
-                                : isDark
-                                    ? Colors.grey[800]
-                                    : Colors.grey[100],
-                            borderRadius: BorderRadius.circular(25),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                tab['icon'] as IconData,
-                                size: 14,
-                                color: isActive
-                                    ? Colors.white
-                                    : isDark
-                                        ? Colors.grey[400]
-                                        : Colors.grey[600],
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                tab['label'] as String,
-                                style: TextStyle(
-                                  color: isActive
-                                      ? Colors.white
-                                      : isDark
-                                          ? Colors.grey[400]
-                                          : Colors.grey[600],
-                                  fontWeight: isActive
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-
-                // ===== Azkar List =====
-                Expanded(
-                  child: azkarData[activeTab]?.isEmpty ?? true
-                      ? const Center(child: Text('لا توجد أذكار في هذه الفئة'))
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(14),
-                          itemCount: azkarData[activeTab]?.length ?? 0,
-                          itemBuilder: (context, index) {
-                            final zikr = azkarData[activeTab]![index];
-                            return _buildZikrCard(zikr, isDark);
-                          },
-                        ),
-                ),
-              ],
-            ),
-      bottomNavigationBar: const BottomNavBar(currentIndex: 3),
-    );
-  }
-
-  Widget _buildZikrCard(Zikr zikr, bool isDark) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.2 : 0.04),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ===== نص الذكر =====
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-            child: Text(
-              zikr.text,
-              style: TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: 20,
-                height: 2,
-                color: isDark ? Colors.white : const Color(0xFF1a1a1a),
-              ),
-              textAlign: TextAlign.justify,
-              textDirection: TextDirection.rtl,
-            ),
-          ),
-
-          // ===== البادجات =====
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _badge('العدد: ${zikr.count}',
-                    const Color(0xFFe8f5e9), const Color(0xFF1b4332)),
-                if (zikr.reference != null)
-                  _badge(zikr.reference!,
-                      isDark ? Colors.grey[700]! : Colors.grey[200]!,
-                      isDark ? Colors.grey[300]! : Colors.grey[600]!),
-              ],
-            ),
-          ),
-
-          // ===== الفائدة =====
-          if (zikr.benefit != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 14),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF2d2500)
-                    : const Color(0xFFFDF8EF),
-                borderRadius: BorderRadius.circular(12),
-                border: const Border(
-                  right: BorderSide(color: Color(0xFFC5A059), width: 4),
+    super.build(context);
+    final p = context.palette;
+    final done = _left.where((n) => n == 0).length;
+    return ListView.builder(
+      padding: kPagePadding,
+      itemCount: widget.azkar.length + 1,
+      itemBuilder: (_, i) {
+        if (i == 0) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 14),
+            child: Row(children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                      value: done / widget.azkar.length,
+                      minHeight: 6,
+                      color: p.primary,
+                      backgroundColor: p.tint),
                 ),
               ),
-              child: Text(
-                '✓ ${zikr.benefit}',
-                style: const TextStyle(
-                  color: Color(0xFFC5A059),
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ],
-
-          // ===== أزرار النسخ والمشاركة =====
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                _actionButton(
-                  icon: Icons.share_rounded,
-                  label: 'مشاركة',
-                  color: const Color(0xFFC5A059),
-                  onTap: () => _shareZikr(zikr),
-                  isDark: isDark,
-                ),
-                const SizedBox(width: 10),
-                _actionButton(
-                  icon: Icons.copy_rounded,
-                  label: 'نسخ',
-                  color: const Color(0xFF1b4332),
-                  onTap: () => _copyZikr(zikr),
-                  isDark: isDark,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+              const SizedBox(width: 14),
+              Text(
+                  done == widget.azkar.length
+                      ? 'تقبّل الله'
+                      : '${ar(done)} من ${ar(widget.azkar.length)}',
+                  style: TextStyle(fontSize: 13.5, color: p.muted)),
+            ]),
+          );
+        }
+        final z = widget.azkar[i - 1];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _ZikrCard(z, left: _left[i - 1], onTap: () => _tap(i - 1)),
+        );
+      },
     );
   }
+}
 
-  Widget _badge(String text, Color bg, Color textColor) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(50),
-      ),
-      child: Text(text,
-          style: TextStyle(
-              color: textColor, fontWeight: FontWeight.bold, fontSize: 12)),
-    );
-  }
+class _ZikrCard extends StatelessWidget {
+  final Zikr zikr;
+  final int left;
+  final VoidCallback onTap;
+  const _ZikrCard(this.zikr, {required this.left, required this.onTap});
 
-  Widget _actionButton({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-    required bool isDark,
-  }) {
-    return GestureDetector(
+  String get _asText => [
+        zikr.text,
+        '(${times(zikr.count)})',
+        if (zikr.reference != null) ar(zikr.reference!),
+      ].join('\n');
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final done = left == 0;
+    return AppCard(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: color.withOpacity(isDark ? 0.2 : 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.3)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 5),
-            Text(label,
-                style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600)),
-          ],
-        ),
-      ),
+      color: done ? p.tint : null,
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(zikr.text,
+            style: TextStyle(
+                fontFamily: kNaskhFont, fontSize: 22, height: 1.95, color: p.ink)),
+        if (zikr.benefit != null || zikr.reference != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                ar([?zikr.benefit, ?zikr.reference].join('. ')),
+                style: TextStyle(fontSize: 13, height: 1.7, color: p.muted)),
+          ),
+        const SizedBox(height: 6),
+        Row(children: [
+          SizedBox.square(
+            dimension: 46,
+            child: Stack(fit: StackFit.expand, children: [
+              CircularProgressIndicator(
+                  value: 1 - left / zikr.count,
+                  strokeWidth: 3,
+                  color: p.primary,
+                  backgroundColor: done ? p.surface : p.tint),
+              Center(
+                child: done
+                    ? Icon(Icons.check_rounded, color: p.primary)
+                    : Text(ar(left),
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: p.primary)),
+              ),
+            ]),
+          ),
+          const Spacer(),
+          IconButton(
+              tooltip: 'نسخ',
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: _asText));
+                showMessage(context, 'نُسخ الذكر');
+              },
+              icon: Icon(Icons.copy_rounded, size: 20, color: p.muted)),
+          IconButton(
+              tooltip: 'مشاركة',
+              onPressed: () => shareText(_asText),
+              icon: Icon(Icons.ios_share_rounded, size: 20, color: p.muted)),
+        ]),
+      ]),
     );
   }
 }
