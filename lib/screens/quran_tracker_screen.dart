@@ -130,7 +130,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen> {
               Semantics(
                 button: true,
                 checked: _done[i],
-                label: 'الجزء ${i + 1}',
+                label: 'الجزء ${ar(i + 1)}',
                 child: InkResponse(
                   onTap: () => _toggle(i),
                   child: Center(
