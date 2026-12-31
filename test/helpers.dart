@@ -45,7 +45,7 @@ void mockPlatform() {
   for (final name in [
     'com.ryanheise.just_audio.methods',
     'dalelk/screen',
-    'hemanthraj/flutter_compass',
+    'dalelk/compass',
     'flutter.baseflow.com/permissions/methods',
     'dexterous.com/flutter/local_notifications',
   ]) {

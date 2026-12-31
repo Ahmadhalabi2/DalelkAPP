@@ -25,7 +25,6 @@ dependencies:
   # مواقيت الصلاة (حساب محلي بدون إنترنت) والتقويم الهجري والقبلة
   adhan: ^2.0.0+1
   hijri: ^3.0.0
-  flutter_compass: ^0.8.1
 
   # الإشعارات
   flutter_local_notifications: ^19.0.0

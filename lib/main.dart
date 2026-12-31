@@ -17,6 +17,7 @@ import 'screens/reader_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/simple_screens.dart';
 import 'services/hijri_service.dart';
+import 'services/location_service.dart';
 import 'services/notification_service.dart';
 import 'services/prayer_state.dart';
 import 'services/prayer_times_service.dart';
@@ -69,12 +70,29 @@ Future<void> _afterFirstFrame() async {
     await NotificationService.openLaunchRoute();
     await Future<void>.delayed(const Duration(seconds: 2));
     // تجديد الجدولة في كل فتح: يمدّد الأيام القادمة ويصلح أي نقص
+    await _adoptLocation();
     await NotificationService.scheduleAzkar();
     await NotificationService.schedulePrayers();
   } catch (e) {
     debugPrint('Notifications bootstrap failed: $e');
   }
   await ReviewService.checkAndRequestReview();
+}
+
+/// من حدّث من إصدار لم يحفظ موقعه وإذنه ممنوح: نحدده دون سؤال، وإلا بقي بلا تنبيهات صلاة.
+Future<void> _adoptLocation() async {
+  final context = navigatorKey.currentContext;
+  if (context == null) return;
+  final prayer = context.read<PrayerState>();
+  if (prayer.location != null) return;
+  try {
+    if (!await LocationService.allowed) return;
+    final loc = await LocationService.locate();
+    // ربما اختار المستخدم مدينة أثناء الانتظار
+    if (prayer.location == null) await prayer.setLocation(loc);
+  } catch (e) {
+    debugPrint('Location adoption failed: $e');
+  }
 }
 
 class DalelkApp extends StatelessWidget {

@@ -11,8 +11,14 @@ class LocationFailure implements Exception {
 }
 
 class LocationService {
-  /// يحدد الموقع بالـGPS ويحفظه مع اسم المدينة إن توفّر الإنترنت.
-  static Future<SavedLocation> locate() async {
+  static Future<bool> get allowed async =>
+      switch (await Geolocator.checkPermission()) {
+        LocationPermission.always || LocationPermission.whileInUse => true,
+        _ => false,
+      };
+
+  /// موقع الجهاز الآن، ويطلب الإذن إن لزم. يرمي [LocationFailure] بسبب مفهوم.
+  static Future<Position> position() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationFailure('خدمة الموقع مغلقة في جهازك. شغّلها أو اختر مدينتك من القائمة.');
     }
@@ -42,7 +48,12 @@ class LocationService {
     if (pos == null) {
       throw const LocationFailure('تعذّر تحديد موقعك الآن. جرّب قرب نافذة أو اختر مدينتك من القائمة.');
     }
+    return pos;
+  }
 
+  /// يحدد الموقع ويحفظه مع اسم المدينة إن توفّر الإنترنت.
+  static Future<SavedLocation> locate() async {
+    final pos = await position();
     final previous = await PrayerTimesService.savedLocation();
     var city = '', country = previous?.countryCode ?? '';
     try {
