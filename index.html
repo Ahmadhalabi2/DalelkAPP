@@ -35,11 +35,17 @@
   <meta name="theme-color" content="#0E3A46">
   <style>
     html, body { margin: 0; height: 100%; background: #0E3A46; }
-    #loading { position: fixed; inset: 0; margin: auto; width: 112px; height: 112px; }
+    #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+      gap: 18px; color: #CFE0E0; font: 16px/1.8 system-ui, sans-serif; text-align: center; }
+    #loading p { margin: 0; animation: breathe 1.8s ease-in-out infinite alternate; }
+    @keyframes breathe { from { opacity: .45 } }
   </style>
 </head>
 <body>
-  <img id="loading" src="icons/Icon-192.png" alt="دليلك">
+  <div id="loading" dir="rtl">
+    <img src="icons/Icon-192.png" width="112" height="112" alt="دليلك">
+    <p>جارٍ التحميل…<br>أول مرة تأخذ وقتاً أطول على الإنترنت البطيء</p>
+  </div>
   <script>
     addEventListener("flutter-first-frame", () => document.getElementById("loading").remove());
   </script>
