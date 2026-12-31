@@ -1,0 +1,61 @@
+# ينشر الديمو على https://ahmadhalabi2.github.io/DalelkAPP/ مع كل تعديل على main.
+# إن فشل الفحص أو الاختبارات أو البناء يبقى الديمو الحالي كما هو.
+name: Deploy demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: demo
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.41.1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Build
+        run: flutter build web --release --base-href /DalelkAPP/ --no-web-resources-cdn
+
+      - name: Publish to gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site="$RUNNER_TEMP/site"
+          git fetch -q --depth 1 origin gh-pages
+          git worktree add -q -B gh-pages "$site" FETCH_HEAD
+          cd "$site"
+          git rm -rfq .
+          cp -r "$GITHUB_WORKSPACE/build/web/." .
+          touch .nojekyll
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Demo is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Deploy web demo from ${GITHUB_SHA::7}"
+          git push origin gh-pages
+          # الرفع بمفتاح Actions قد لا يشغّل نشر Pages وحده، فنطلبه صراحة
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
