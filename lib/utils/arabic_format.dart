@@ -38,16 +38,19 @@ String countNoun(int n, String one, String two, String few, String many) {
 }
 
 String days(int n) => countNoun(n, 'يوم', 'يومان', 'أيام', 'يوماً');
+
+/// بعد حرف جر: «بعد يومين».
+String inDays(int n) => n == 2 ? 'يومين' : days(n);
 String ayat(int n) => countNoun(n, 'آية', 'آيتان', 'آيات', 'آية');
 String times(int n) => countNoun(n, 'مرة', 'مرتان', 'مرات', 'مرة');
 
 /// المدة المتبقية: «ساعتان و١٢ دقيقة».
-String formatRemaining(Duration d) {
+String formatRemaining(Duration d, {bool genitive = false}) {
   final minutes = (d.inSeconds / 60).ceil();
   if (minutes <= 0) return 'الآن';
   final h = minutes ~/ 60, m = minutes % 60;
   return [
-    if (h > 0) countNoun(h, 'ساعة', 'ساعتان', 'ساعات', 'ساعة'),
-    if (m > 0) countNoun(m, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة'),
+    if (h > 0) countNoun(h, 'ساعة', genitive ? 'ساعتين' : 'ساعتان', 'ساعات', 'ساعة'),
+    if (m > 0) countNoun(m, 'دقيقة', genitive ? 'دقيقتين' : 'دقيقتان', 'دقائق', 'دقيقة'),
   ].join(' و');
 }

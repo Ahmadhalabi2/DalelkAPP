@@ -42,16 +42,16 @@
             android:exported="false" />
 
         <!--
-            ScheduledNotificationBootReceiver: يُعيد جدولة الإشعارات بعد إعادة التشغيل
+            BootReceiver: يُعيد جدولة الإشعارات بعد إعادة التشغيل
             exported=true ضروري لأنه يستقبل BOOT_COMPLETED من النظام (broadcast خارجي)
         -->
         <receiver
-            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.quickboot.PowerOn" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>

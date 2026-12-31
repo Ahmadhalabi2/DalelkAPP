@@ -64,7 +64,7 @@ class _EidScreenState extends State<EidScreen> {
           AppCard(
             color: p.tint,
             child: Text(
-                '${adha ? 'عيد الأضحى' : 'عيد الفطر'} بعد ${days(left)}، ${kWeekdays[date.weekday - 1]} ${formatDate(date)}',
+                '${adha ? 'عيد الأضحى' : 'عيد الفطر'} بعد ${inDays(left)}، ${kWeekdays[date.weekday - 1]} ${formatDate(date)}',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16, height: 1.7, color: p.ink)),
           ),

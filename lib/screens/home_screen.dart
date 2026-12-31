@@ -87,7 +87,7 @@ class _SeasonCard extends StatelessWidget {
     final (title, body, route) = switch (season.kind) {
       SeasonKind.none => ('', '', ''),
       SeasonKind.beforeRamadan => (
-          season.day == 1 ? 'رمضان غداً' : 'رمضان بعد ${days(season.day)}',
+          season.day == 1 ? 'رمضان غداً' : 'رمضان بعد ${inDays(season.day)}',
           'الإمساكية وخطة الختمة جاهزة لتبدأ مستعدّاً',
           '/ramadan'
         ),
@@ -162,7 +162,7 @@ class _ContinueReading extends StatelessWidget {
                           style: TextStyle(fontSize: 13, color: p.muted)),
                       FutureBuilder<Quran>(
                         future: QuranApi.load(),
-                        builder: (_, snap) => Text(
+                          builder: (_, snap) => Text(
                             snap.hasData
                                 ? 'سورة ${snap.data!.page(page ?? 1).first.surahName}'
                                 : 'المصحف',

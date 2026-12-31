@@ -80,7 +80,7 @@ class SkyHeader extends StatelessWidget {
                           style: const TextStyle(
                               fontFamily: kDisplayFont, wordSpacing: 4,
                               fontSize: 46, height: 1.25)),
-                      Text('بعد ${formatRemaining(next.value.difference(s.now))}',
+                      Text('بعد ${formatRemaining(next.value.difference(s.now), genitive: true)}',
                           style: const TextStyle(fontSize: 17, height: 1.5)),
                       const SizedBox(height: 10),
                       _DayArc(today: s.today!, now: s.now, next: next.key),

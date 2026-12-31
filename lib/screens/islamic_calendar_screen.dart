@@ -98,7 +98,7 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
             RowTile(
               title: name,
               subtitle: '${kWeekdays[date.weekday - 1]} ${formatDate(date)}',
-              trailing: Text(left == 0 ? 'اليوم' : 'بعد ${days(left)}',
+              trailing: Text(left == 0 ? 'اليوم' : 'بعد ${inDays(left)}',
                   style: TextStyle(fontSize: 14, color: p.primary)),
             ),
         ]),
