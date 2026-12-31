@@ -1,79 +1,150 @@
-import 'dart:io';
-
-import 'package:dalelk/screens/asma_allah_screen.dart';
 import 'package:dalelk/screens/azkar_screen.dart';
+import 'package:dalelk/screens/city_picker.dart';
+import 'package:dalelk/screens/eid_screen.dart';
+import 'package:dalelk/screens/home_screen.dart';
 import 'package:dalelk/screens/islamic_calendar_screen.dart';
 import 'package:dalelk/screens/islamic_quiz_screen.dart';
 import 'package:dalelk/screens/masbaha_screen.dart';
-import 'package:dalelk/screens/other_screens.dart';
+import 'package:dalelk/screens/more_screen.dart';
+import 'package:dalelk/screens/onboarding_screen.dart';
+import 'package:dalelk/screens/prayer_times_screen.dart';
+import 'package:dalelk/screens/qibla_screen.dart';
+import 'package:dalelk/screens/quran_screen.dart';
+import 'package:dalelk/screens/quran_search_screen.dart';
 import 'package:dalelk/screens/quran_tracker_screen.dart';
-import 'package:dalelk/services/theme_service.dart';
+import 'package:dalelk/screens/ramadan_screen.dart';
+import 'package:dalelk/screens/reader_screen.dart';
+import 'package:dalelk/screens/settings_screen.dart';
+import 'package:dalelk/screens/simple_screens.dart';
+import 'package:dalelk/services/hijri_service.dart';
+import 'package:dalelk/services/quran_api.dart';
+import 'package:dalelk/widgets/app_shell.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> open(WidgetTester t, Widget screen) async {
-  t.view.physicalSize = const Size(1080, 2340);
-  t.view.devicePixelRatio = 2.625;
-  addTearDown(t.view.reset);
-  await t.pumpWidget(ChangeNotifierProvider(
-    create: (_) => ThemeService(),
-    child: MaterialApp(theme: ThemeService.lightTheme, home: screen),
-  ));
-  await t.pump(const Duration(milliseconds: 500));
-  await t.pump(const Duration(milliseconds: 500));
-}
-
-Future<void> loadFont(String family, List<String> files) async {
-  final loader = FontLoader(family);
-  for (final file in files) {
-    final bytes = File('assets/fonts/$file').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
+import 'helpers.dart';
 
 void main() {
-  // بالخطوط الحقيقية، لأن خط الاختبار الافتراضي أعرض ويعطي overflow وهمي
   setUpAll(() async {
-    await loadFont('Cairo',
-        ['Cairo-Regular.ttf', 'Cairo-SemiBold.ttf', 'Cairo-Bold.ttf']);
-    await loadFont('Amiri', ['Amiri-Regular.ttf', 'Amiri-Bold.ttf']);
-    await loadFont('AmiriQuran', ['AmiriQuran-Regular.ttf']);
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await loadFonts();
+    await QuranApi.load();
+  });
+  setUp(() {
+    mockPlatform();
+    SharedPreferences.setMockInitialValues({});
+  });
+  tearDown(() => HijriService.offset = 0);
+
+  final latin = RegExp('[0-9]');
+
+  Future<void> check(WidgetTester t, Widget screen) async {
+    // عادي نهاري، ثم هاتف صغير ليلي بخط مكبّر
+    for (final (mode, size, scale) in const [
+      (ThemeMode.light, Size(411, 891), 1.0),
+      (ThemeMode.dark, Size(340, 620), 1.3),
+    ]) {
+      await pumpApp(t, screen, mode: mode, size: size, textScale: scale);
+      expect(t.takeException(), isNull, reason: '$mode');
+      expect(visibleTexts(t).where(latin.hasMatch), isEmpty,
+          reason: 'أرقام غير عربية');
+      final lists = find.byType(Scrollable);
+      if (lists.evaluate().isNotEmpty) {
+        for (var i = 0; i < 6; i++) {
+          await t.drag(lists.last, const Offset(0, -500), warnIfMissed: false);
+          await t.pump(const Duration(milliseconds: 100));
+          expect(t.takeException(), isNull, reason: '$mode بعد التمرير');
+          expect(visibleTexts(t).where(latin.hasMatch), isEmpty,
+              reason: 'أرقام غير عربية بعد التمرير');
+        }
+      }
+    }
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
+  }
+
+  final screens = <String, Widget Function()>{
+    'البداية': () => const OnboardingScreen(),
+    'الهيكل': () => const AppShell(),
+    'الرئيسية': () => const HomeScreen(),
+    'القرآن': () => const QuranScreen(),
+    'القارئ': () => const ReaderScreen(page: 50),
+    'البحث': () => const QuranSearchScreen(),
+    'الصلاة': () => const PrayerTimesScreen(),
+    'الأذكار': () => const AzkarScreen(),
+    'المزيد': () => const MoreScreen(),
+    'المسبحة': () => const MasbahaScreen(),
+    'القبلة': () => const QiblaScreen(),
+    'الأسماء': () => const AsmaAllahScreen(),
+    'التقويم': () => const IslamicCalendarScreen(),
+    'الاختبار': () => const IslamicQuizScreen(),
+    'الختمة': () => const QuranTrackerScreen(),
+    'الأدعية': () => const DuaaScreen(),
+    'رمضان': () => const RamadanScreen(),
+    'العيد': () => const EidScreen(),
+    'الإعدادات': () => const SettingsScreen(),
+    'عن التطبيق': () => const AboutScreen(),
+    'راسلنا': () => const ContactScreen(),
+  };
+  screens.forEach((name, build) {
+    testWidgets('$name: تفتح وتُمرَّر بلا أخطاء وبأرقام عربية فقط',
+        (t) => check(t, build()));
   });
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('المصحف يظهر فعلاً: الفهرس ونص الصفحة', (t) async {
+    await pumpApp(t, const QuranScreen());
+    expect(visibleTexts(t).any((s) => s.contains('البقرة')), isTrue);
+    await pumpApp(t, const ReaderScreen(page: 1));
+    final ayah = (await t.runAsync(QuranApi.load))!.ayah(1, 2);
+    expect(visibleTexts(t).any((s) => s.contains(ayah.text)), isTrue);
+    await t.pump(const Duration(seconds: 4)); // تختفي الأدوات وتبقى الصفحة
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    expect(t.takeException(), isNull);
+  });
 
-  const screens = <String, Widget>{
-    'الأذكار': AzkarScreen(),
-    'المسبحة': MasbahaScreen(),
-    'أسماء الله الحسنى': AsmaAllahScreen(),
-    'التقويم': IslamicCalendarScreen(),
-    'الاختبار': IslamicQuizScreen(),
-    'الختمات': QuranTrackerScreen(),
-    'الأدعية': DuaaScreen(),
-    'من نحن': AboutScreen(),
-    'اتصل بنا': ContactScreen(),
-  };
-  screens.forEach((name, screen) {
-    testWidgets('شاشة $name تفتح بدون أخطاء', (t) async {
-      await open(t, screen);
+  testWidgets('بلا مدينة محددة', (t) async {
+    for (final s in const [
+      HomeScreen(), PrayerTimesScreen(), QiblaScreen(), RamadanScreen(),
+    ]) {
+      await pumpApp(t, s, location: null);
       expect(t.takeException(), isNull);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  for (final (label, month, day) in const [
+    ('أول رمضان', 9, 1), ('آخر رمضان', 9, 29),
+    ('عيد الفطر', 10, 1), ('عيد الأضحى', 12, 10),
+  ]) {
+    testWidgets('الموسم: $label', (t) async {
+      pretendHijri(month, day);
+      for (final s in const [HomeScreen(), RamadanScreen(), EidScreen()]) {
+        await check(t, s);
+      }
     });
+  }
+
+  testWidgets('منتقي المدينة', (t) async {
+    await pumpApp(t, Builder(builder: (c) => Scaffold(
+        body: TextButton(onPressed: () => pickCity(c), child: const Text('افتح')))));
+    await t.tap(find.text('افتح'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(visibleTexts(t).where(latin.hasMatch), isEmpty);
   });
 
   testWidgets('المسبحة تحسب كل ضغطة، حتى السريعة وبعد اكتمال الدورة',
       (t) async {
     SharedPreferences.setMockInitialValues({'masbaha_target': 33});
-    await open(t, const MasbahaScreen());
+    await pumpApp(t, const MasbahaScreen());
     final state = t.state(find.byType(MasbahaScreen)) as dynamic;
     final button = find.byWidgetPredicate(
         (w) => w is GestureDetector && w.onTap == state.increment);
     expect(button, findsOneWidget);
     for (var i = 0; i < 34; i++) {
-      await t.tap(button, warnIfMissed: false);
+      await t.tap(button);
       await t.pump(const Duration(milliseconds: 20));
     }
     expect(state.totalCount, 34);
@@ -81,22 +152,19 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final d = DateTime.now();
     expect(prefs.getInt('tasbih_day_${d.year}_${d.month}_${d.day}'), 34);
-    await t.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('خط المصحف يرسم علامات الضبط فوق الحرف وليس كرمز مستقل',
-      (t) async {
-    double width(String text) => (TextPainter(
-          text: TextSpan(
-              text: text,
-              style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 40)),
-          textDirection: TextDirection.rtl,
-        )..layout())
-            .width;
-    // علامة لا يدعمها الخط تظهر كدائرة سوداء تزيد عرض الكلمة
-    for (final mark in ['\u06DF', '\u06E0', '\u06E3', '\u06EB', '\u06EC']) {
-      expect(width('نو$mark'), closeTo(width('نو'), 4),
-          reason: 'U+${mark.codeUnitAt(0).toRadixString(16)}');
-    }
+  testWidgets('إتمام الجزء الثلاثين يزيد عدد الختمات', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'quran_tracker': '[${List.filled(29, 'true').join(',')},false]',
+      'quran_khatmat': 2,
+    });
+    await pumpApp(t, const QuranTrackerScreen());
+    final last = find.text('٣٠');
+    await t.ensureVisible(last.last);
+    await t.tap(last.last);
+    await t.pumpAndSettle();
+    expect(find.textContaining('مجموع ختماتك: ٣'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getInt('quran_khatmat'), 3);
   });
 }

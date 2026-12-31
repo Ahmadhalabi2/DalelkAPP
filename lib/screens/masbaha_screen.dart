@@ -1,1264 +1,296 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../services/azkar_api.dart';
-import '../widgets/app_drawer.dart';
-import '../widgets/bottom_nav_bar.dart';
-import '../theme/app_colors.dart';
-import '../widgets/app_top_bar.dart';
+import '../widgets/kit.dart';
 
-// ─────────────────────────────────────────────
-//  Constants
-// ─────────────────────────────────────────────
-
-// ─────────────────────────────────────────────
-//  Screen
-// ─────────────────────────────────────────────
 class MasbahaScreen extends StatefulWidget {
   const MasbahaScreen({super.key});
   @override
   State<MasbahaScreen> createState() => _MasbahaScreenState();
 }
 
-class _MasbahaScreenState extends State<MasbahaScreen>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+class _MasbahaScreenState extends State<MasbahaScreen> {
+  static const _countKey = 'masbaha_count';
+  static const _totalKey = 'masbaha_total';
+  static const _targetKey = 'masbaha_target';
+  static const _zikrKey = 'masbaha_zikr_index';
+  static const _targets = [33, 99, 100, 1000];
 
-  // ── State ──────────────────────────────────
-  int count      = 0;
-  int target     = 33;
+  int count = 0;
+  int target = 33;
   int totalCount = 0;
   int _todayCount = 0;
-  DateTime _countedDay = DateTime.now();
-  List<Zikr> tasbihList = [];
-  Zikr? selectedZikr;
+  int _zikr = 0;
+  DateTime _day = DateTime.now();
+  List<Zikr> _list = const [];
+  List<int> _week = List.filled(7, 0);
+  SharedPreferences? _prefs;
 
-  // ── Animation controllers ───────────────────
-  late AnimationController _tapCtrl;      // button scale on tap
-  late AnimationController _ringCtrl;     // progress ring pulse
-  late AnimationController _completeCtrl; // completion burst
-  late Animation<double>   _tapScale;
-  late Animation<double>   _ringPulse;
-  late Animation<double>   _completeBurst;
-
-  // ── SharedPreferences keys ──────────────────
-  static const _countKey  = 'masbaha_count';
-  static const _totalKey  = 'masbaha_total';
-  static const _targetKey = 'masbaha_target';
-  static const _zikrKey   = 'masbaha_zikr_index';
-
-  final List<int> _quickTargets = [33, 99, 100, 1000];
+  static String _dayKey(DateTime d) =>
+      'tasbih_day_${d.year}_${d.month}_${d.day}';
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-
-    // tap scale
-    _tapCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 120));
-    _tapScale = Tween(begin: 1.0, end: 0.93).animate(
-        CurvedAnimation(parent: _tapCtrl, curve: Curves.easeOut));
-
-    // ring pulse (idle breathing)
-    _ringCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 2000))
-      ..repeat(reverse: true);
-    _ringPulse = Tween(begin: 0.97, end: 1.03).animate(
-        CurvedAnimation(parent: _ringCtrl, curve: Curves.easeInOut));
-
-    // completion burst
-    _completeCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 600));
-    _completeBurst = CurvedAnimation(
-            parent: _completeCtrl, curve: Curves.easeOut)
-        .drive(Tween(begin: 0.0, end: 1.0));
-
-    loadTasbih();
+    _load();
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _tapCtrl.dispose();
-    _ringCtrl.dispose();
-    _completeCtrl.dispose();
-    _saveState();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      _saveState();
-    }
-  }
-
-  // ─────────────────────────────────────────────
-  //  Persistence
-  // ─────────────────────────────────────────────
-  // مفتاح جديد: القديم (tasbih_) كان يخزّن المجموع الكلي بدل عدد اليوم
-  static String _dayKey(DateTime d) =>
-      'tasbih_day_${d.year}_${d.month}_${d.day}';
-
-  Future<void> _saveState() async {
+  Future<void> _load() async {
+    final list = await AzkarApi.getTasbih();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_countKey,  count);
-    await prefs.setInt(_totalKey,  totalCount);
-    await prefs.setInt(_targetKey, target);
-    final idx = tasbihList.indexWhere((z) => z.text == selectedZikr?.text);
-    await prefs.setInt(_zikrKey, idx >= 0 ? idx : 0);
-
-    await prefs.setInt(_dayKey(_countedDay), _todayCount);
+    if (!mounted) return;
+    setState(() {
+      _prefs = prefs;
+      _list = list;
+      count = prefs.getInt(_countKey) ?? 0;
+      totalCount = prefs.getInt(_totalKey) ?? 0;
+      target = prefs.getInt(_targetKey) ?? 33;
+      _zikr = (prefs.getInt(_zikrKey) ?? 0).clamp(0, list.length - 1);
+      _todayCount = prefs.getInt(_dayKey(_day)) ?? 0;
+      _week = [
+        for (var i = 6; i >= 0; i--)
+          prefs.getInt(_dayKey(DateTime(_day.year, _day.month, _day.day - i))) ?? 0,
+      ];
+    });
   }
 
-  Future<void> _loadState(List<Zikr> list) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) {
-      setState(() {
-        count      = prefs.getInt(_countKey)  ?? 0;
-        totalCount = prefs.getInt(_totalKey)  ?? 0;
-        _todayCount = prefs.getInt(_dayKey(_countedDay)) ?? 0;
-        target     = prefs.getInt(_targetKey) ?? 33;
-        final idx  = (prefs.getInt(_zikrKey) ?? 0)
-            .clamp(0, list.isEmpty ? 0 : list.length - 1);
-        selectedZikr = list.isNotEmpty ? list[idx] : null;
-      });
-    }
+  void _save() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    prefs.setInt(_countKey, count);
+    prefs.setInt(_totalKey, totalCount);
+    prefs.setInt(_targetKey, target);
+    prefs.setInt(_zikrKey, _zikr);
+    prefs.setInt(_dayKey(_day), _todayCount);
   }
 
-  Future<void> loadTasbih() async {
-    final tasbih = await AzkarApi.getTasbih();
-    setState(() => tasbihList = tasbih);
-    await _loadState(tasbih);
-  }
-
-  // ─────────────────────────────────────────────
-  //  Actions
-  // ─────────────────────────────────────────────
   void increment() {
-    HapticFeedback.lightImpact();
-    _tapCtrl.forward(from: 0).whenComplete(_tapCtrl.reverse);
-
+    if (_prefs == null) return;
     final now = DateTime.now();
-    if (!DateUtils.isSameDay(now, _countedDay)) {
-      _countedDay = now;
+    if (!DateUtils.isSameDay(now, _day)) {
+      _day = now;
       _todayCount = 0;
+      _week = [..._week.skip(1), 0];
     }
     setState(() {
-      // الضغطة التي تلي اكتمال الدورة هي أول تسبيحة في الدورة الجديدة
       count = count >= target ? 1 : count + 1;
       totalCount++;
       _todayCount++;
+      _week.last = _todayCount;
     });
-    _saveState();
+    _save();
+    count == target ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
+  }
 
-    if (count == target) {
-      HapticFeedback.mediumImpact();
-      _completeCtrl.forward(from: 0);
-      _showCompletionSnack();
+  Future<void> _reset() async {
+    if (!await confirm(context,
+        title: 'تصفير العدّاد',
+        body: 'يعود العدّاد والمجموع إلى الصفر. سجلّ الأسبوع يبقى كما هو.',
+        action: 'تصفير')) {
+      return;
     }
-  }
-
-  void _showCompletionSnack() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text('أحسنت! اكتملت الدورة ✨',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-          ],
-        ),
-        backgroundColor: kPrimary,
-        duration: const Duration(milliseconds: 1600),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      ),
-    );
-  }
-
-  void _resetAll() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          textDirection: TextDirection.rtl,
-          children: [
-            Icon(Icons.refresh_rounded, color: kPrimary),
-            SizedBox(width: 10),
-            Text('إعادة تعيين'),
-          ],
-        ),
-        content: const Text('هل تريد إعادة تعيين العدادات؟',
-            textDirection: TextDirection.rtl),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('إلغاء',
-                  style: TextStyle(color: Colors.grey[600]))),
-          ElevatedButton(
-            onPressed: () {
-              setState(() { count = 0; totalCount = 0; });
-              _saveState();
-              Navigator.pop(ctx);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red[700],
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('إعادة تعيين'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showZikrSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _ZikrBottomSheet(
-        tasbihList: tasbihList,
-        selectedZikr: selectedZikr,
-        onSelect: (zikr) {
-          setState(() {
-            selectedZikr = zikr;
-            target = zikr.count;
-            count  = 0;
-          });
-          _saveState();
-          Navigator.pop(ctx);
-        },
-      ),
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  //  BUILD
-  // ─────────────────────────────────────────────
-  @override
-  Widget build(BuildContext context) {
-    final isDark   = Theme.of(context).brightness == Brightness.dark;
-    final progress = target > 0 ? (count / target).clamp(0.0, 1.0) : 0.0;
-    final size     = MediaQuery.of(context).size;
-
-    return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
-      extendBodyBehindAppBar: true,
-      appBar: _buildAppBar(),
-      drawer: const AppDrawer(),
-      bottomNavigationBar: const BottomNavBar(currentIndex: 1),
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          // ── Hero header ──
-          SliverToBoxAdapter(child: _buildHero(isDark, size, progress)),
-
-          // ── Zikr text card ──
-          if (selectedZikr != null)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              sliver: SliverToBoxAdapter(
-                child: _buildZikrCard(isDark),
-              ),
-            ),
-
-          // ── Stats row ──
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            sliver: SliverToBoxAdapter(
-              child: _buildStatsRow(isDark),
-            ),
-          ),
-
-          // ── Quick targets ──
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-            sliver: SliverToBoxAdapter(
-              child: _buildQuickTargets(isDark),
-            ),
-          ),
-
-          // ── Weekly chart ──
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
-            sliver: SliverToBoxAdapter(
-              child: _buildWeeklyChart(isDark),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  //  AppBar
-  // ─────────────────────────────────────────────
-  PreferredSizeWidget _buildAppBar() {
-    return AppTopBar(
-      title: 'المسبحة',
-      actions: [
-        TopBarButton(icon: FontAwesomeIcons.rotateLeft, onPressed: _resetAll),
-      ],
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  //  Hero  (gradient + big tap button)
-  // ─────────────────────────────────────────────
-  Widget _buildHero(bool isDark, Size size, double progress) {
-    return Stack(
-      children: [
-        // gradient bg
-        ClipRRect(
-          borderRadius: const BorderRadius.only(
-            bottomLeft:  Radius.circular(48),
-            bottomRight: Radius.circular(48),
-          ),
-          child: Container(
-            width:  double.infinity,
-            height: size.height * 0.52,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: isDark
-                    ? [const Color(0xFF0a2218), kPrimary, const Color(0xFF0a2218)]
-                    : [kPrimary, kPrimaryMid, kPrimary],
-                begin: Alignment.topLeft,
-                end:   Alignment.bottomRight,
-              ),
-            ),
-            child: CustomPaint(painter: _HeroBgPainter()),
-          ),
-        ),
-
-        // content
-        SizedBox(
-          height: size.height * 0.52,
-          child: SafeArea(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(height: 8),
-
-                // zikr selector button
-                GestureDetector(
-                  onTap: _showZikrSheet,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                          color: kAccent.withValues(alpha: 0.35), width: 1),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.tune_rounded,
-                            color: kAccentLight, size: 16),
-                        const SizedBox(width: 8),
-                        Text(
-                          selectedZikr != null
-                              ? _truncate(selectedZikr!.text, 28)
-                              : 'اختر التسبيح',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(Icons.expand_more_rounded,
-                            color: Colors.white54, size: 18),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // circular progress + tap button
-                _buildTapButton(progress),
-
-                const SizedBox(height: 20),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _truncate(String text, int max) =>
-      text.length > max ? '${text.substring(0, max)}…' : text;
-
-  Widget _buildTapButton(double progress) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_tapScale, _ringPulse, _completeBurst]),
-      builder: (_, _) {
-        final burst = _completeBurst.value;
-        return GestureDetector(
-          onTap: increment,
-          child: Transform.scale(
-            scale: _tapScale.value,
-            child: SizedBox(
-              width: 220,
-              height: 220,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // ── completion burst rings ──
-                  if (burst > 0) ...[
-                    for (int i = 0; i < 3; i++)
-                      Opacity(
-                        opacity: ((1.0 - burst) * (1.0 - i * 0.3))
-                            .clamp(0.0, 1.0),
-                        child: Container(
-                          width:  220 + burst * (40 + i * 25),
-                          height: 220 + burst * (40 + i * 25),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: kAccent
-                                  .withValues(alpha: 0.6 - i * 0.15),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-
-                  // ── progress ring ──
-                  Transform.scale(
-                    scale: _ringPulse.value,
-                    child: SizedBox(
-                      width: 220,
-                      height: 220,
-                      child: CustomPaint(
-                        painter: _ProgressRingPainter(progress),
-                      ),
-                    ),
-                  ),
-
-                  // ── inner button circle ──
-                  Container(
-                    width: 172,
-                    height: 172,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [kPrimaryMid, kPrimary],
-                        begin: Alignment.topLeft,
-                        end:   Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: kPrimary.withValues(alpha: 0.5),
-                          blurRadius: 30,
-                          spreadRadius: 4,
-                        ),
-                        BoxShadow(
-                          color: kAccent.withValues(alpha: 0.1),
-                          blurRadius: 20,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // count number
-                        Text(
-                          '$count',
-                          style: const TextStyle(
-                            fontSize: 62,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                            height: 1,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'من $target',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Colors.white54,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(FontAwesomeIcons.handPointUp,
-                                  color: kAccentLight, size: 11),
-                              const SizedBox(width: 5),
-                              const Text(
-                                'اضغط',
-                                style: TextStyle(
-                                  color: kAccentLight,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  //  Zikr card
-  // ─────────────────────────────────────────────
-  Widget _buildZikrCard(bool isDark) {
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: kAccent.withValues(alpha: 0.2),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: kPrimary.withValues(alpha: isDark ? 0.15 : 0.07),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 24, height: 1.5,
-                  color: kAccent.withValues(alpha: 0.4),
-                ),
-                const SizedBox(width: 10),
-                const Icon(Icons.auto_awesome, color: kAccent, size: 14),
-                const SizedBox(width: 8),
-                Text(
-                  'التسبيح المختار',
-                  style: TextStyle(
-                    color: kAccent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  width: 24, height: 1.5,
-                  color: kAccent.withValues(alpha: 0.4),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            Text(
-              selectedZikr!.text,
-              style: TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: 22,
-                height: 2.0,
-                color: isDark ? Colors.white : const Color(0xFF1a1a1a),
-              ),
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.rtl,
-            ),
-
-            if (selectedZikr!.benefit != null &&
-                selectedZikr!.benefit!.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: kAccent.withValues(alpha: 0.07),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  selectedZikr!.benefit!,
-                  style: const TextStyle(
-                    color: kAccent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  //  Stats row
-  // ─────────────────────────────────────────────
-  Widget _buildStatsRow(bool isDark) {
-    final progress = target > 0 ? (count / target).clamp(0.0, 1.0) : 0.0;
-
-    return Row(
-      children: [
-        _statCard(
-          isDark,
-          icon: FontAwesomeIcons.infinity,
-          label: 'الإجمالي',
-          value: '$totalCount',
-          accent: kPrimary,
-        ),
-        const SizedBox(width: 12),
-        _statCard(
-          isDark,
-          icon: FontAwesomeIcons.bullseye,
-          label: 'الهدف',
-          value: '$target',
-          accent: const Color(0xFF0d3b6e),
-        ),
-        const SizedBox(width: 12),
-        _statCard(
-          isDark,
-          icon: FontAwesomeIcons.chartLine,
-          label: 'المنجز',
-          value: '${(progress * 100).toInt()}%',
-          accent: const Color(0xFF4a1a6e),
-        ),
-      ],
-    );
-  }
-
-  Widget _statCard(bool isDark,
-      {required IconData icon,
-      required String label,
-      required String value,
-      required Color accent}) {    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 36, height: 36,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: accent, size: 16),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                color: isDark ? Colors.white : const Color(0xFF1a1a1a),
-                fontFamily: 'Cairo',
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: Colors.grey[500],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  //  Quick targets
-  // ─────────────────────────────────────────────
-  Widget _buildQuickTargets(bool isDark) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 4, height: 18,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [kAccent, kAccentLight],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'الهدف السريع',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: isDark ? Colors.white : const Color(0xFF1a1a1a),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: _quickTargets.map((n) {
-            final isActive = target == n;
-            return Expanded(
-              child: GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() { target = n; count = 0; });
-                  _saveState();
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.only(right: 10),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    gradient: isActive
-                        ? const LinearGradient(
-                            colors: [kPrimary, kPrimaryMid],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          )
-                        : null,
-                    color: isActive
-                        ? null
-                        : isDark
-                            ? const Color(0xFF1A1A1A)
-                            : Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: isActive
-                        ? null
-                        : Border.all(
-                            color: isDark
-                                ? Colors.grey[800]!
-                                : Colors.grey[200]!,
-                            width: 1,
-                          ),
-                    boxShadow: isActive
-                        ? [
-                            BoxShadow(
-                              color: kPrimary.withValues(alpha: 0.3),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            )
-                          ]
-                        : null,
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        '$num',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 17,
-                          color: isActive
-                              ? Colors.white
-                              : (isDark
-                                  ? Colors.grey[300]
-                                  : Colors.grey[700]),
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                      if (isActive)
-                        Container(
-                          margin: const EdgeInsets.only(top: 4),
-                          width: 16, height: 2,
-                          decoration: BoxDecoration(
-                            color: kAccent,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  //  Weekly chart
-  // ─────────────────────────────────────────────
-  Widget _buildWeeklyChart(bool isDark) {
-    return FutureBuilder<List<int>>(
-      future: _loadWeekData(),
-      builder: (context, snap) {
-        final data   = snap.data ?? List.filled(7, 0);
-        final maxVal = data.isEmpty
-            ? 1
-            : data.reduce((a, b) => a > b ? a : b).clamp(1, 999999);
-
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // header
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: kPrimary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(FontAwesomeIcons.chartBar,
-                        color: kPrimary, size: 14),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'تسبيح آخر 7 أيام',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: isDark
-                          ? Colors.white
-                          : const Color(0xFF1a1a1a),
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: kAccent.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'الإجمالي: $totalCount',
-                      style: const TextStyle(
-                        color: kAccent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              // bars
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: List.generate(7, (i) {
-                  final val     = data[i];
-                  final barH    = maxVal > 0
-                      ? (val / maxVal * 72).clamp(4.0, 72.0)
-                      : 4.0;
-                  final isToday = i == 6;
-                  final dayLabels = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
-                  final today = DateTime.now();
-                  final dayLabel = dayLabels[
-                      today.subtract(Duration(days: 6 - i)).weekday % 7];
-
-                  return Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      // value label
-                      Text(
-                        val > 0 ? '$val' : '',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          color: isToday ? kAccent : Colors.grey[500],
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-
-                      // bar
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 600),
-                        curve: Curves.easeOutBack,
-                        width: 26,
-                        height: barH,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: isToday
-                                ? [kAccentLight, kAccent]
-                                : [
-                                    kPrimary.withValues(alpha: isDark ? 0.6 : 0.5),
-                                    kPrimary.withValues(alpha: isDark ? 0.3 : 0.25),
-                                  ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: isToday
-                              ? [
-                                  BoxShadow(
-                                    color: kAccent.withValues(alpha: 0.3),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  )
-                                ]
-                              : null,
-                        ),
-                      ),
-
-                      const SizedBox(height: 6),
-
-                      // day label
-                      Text(
-                        isToday ? 'اليوم' : dayLabel,
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: isToday
-                              ? FontWeight.w800
-                              : FontWeight.w400,
-                          color: isToday ? kAccent : Colors.grey[500],
-                        ),
-                      ),
-                    ],
-                  );
-                }),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Future<List<int>> _loadWeekData() async {
-    final prefs = await SharedPreferences.getInstance();
-    final today = DateTime.now();
-    return List.generate(7, (i) {
-      final d = today.subtract(Duration(days: 6 - i));
-      return prefs.getInt(_MasbahaScreenState._dayKey(d)) ?? 0;
+    setState(() {
+      count = 0;
+      totalCount = 0;
     });
+    _save();
   }
-}
 
-// ─────────────────────────────────────────────
-//  Zikr Bottom Sheet
-// ─────────────────────────────────────────────
-class _ZikrBottomSheet extends StatelessWidget {
-  final List<Zikr>  tasbihList;
-  final Zikr?       selectedZikr;
-  final void Function(Zikr) onSelect;
-
-  const _ZikrBottomSheet({
-    required this.tasbihList,
-    required this.selectedZikr,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161616) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // handle
-          Container(
-            margin: const EdgeInsets.only(top: 14),
-            width: 40, height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[400],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-
-          // title
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-            child: Row(
-              children: [
-                const Icon(Icons.tune_rounded, color: kAccent, size: 18),
-                const SizedBox(width: 10),
-                Text(
-                  'اختر التسبيح',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: isDark ? Colors.white : const Color(0xFF1a1a1a),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Divider(color: isDark ? Colors.grey[800] : Colors.grey[200]),
-
-          // list
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.5,
-            ),
-            child: ListView.separated(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-              itemCount: tasbihList.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
-              itemBuilder: (ctx, i) {
-                final zikr     = tasbihList[i];
-                final isActive = selectedZikr?.text == zikr.text;
-
-                return GestureDetector(
-                  onTap: () => onSelect(zikr),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: isActive
-                          ? kPrimary.withValues(alpha: isDark ? 0.25 : 0.08)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
-                      border: isActive
-                          ? Border.all(
-                              color: kPrimary.withValues(alpha: 0.3), width: 1)
-                          : null,
-                    ),
-                    child: Row(
-                      children: [
-                        // active check / number
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: 32, height: 32,
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? kPrimary
-                                : kPrimary.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: isActive
-                                ? const Icon(Icons.check_rounded,
-                                    color: Colors.white, size: 16)
-                                : Text(
-                                    '${i + 1}',
-                                    style: TextStyle(
-                                      color: isDark
-                                          ? Colors.grey[400]
-                                          : kPrimary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                          ),
-                        ),
-
-                        const SizedBox(width: 14),
-
-                        // zikr text
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                zikr.text,
-                                style: TextStyle(
-                                  fontFamily: 'Amiri',
-                                  fontSize: 16,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF1a1a1a),
-                                  height: 1.6,
-                                ),
-                                textDirection: TextDirection.rtl,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                '${zikr.count} مرة',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isActive ? kAccent : Colors.grey[500],
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
+  void _chooseZikr() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) => FractionallySizedBox(
+          heightFactor: .7,
+          child: ListView.separated(
+            itemCount: _list.length,
+            separatorBuilder: (_, _) => const Divider(indent: 20, endIndent: 20),
+            itemBuilder: (_, i) => ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              title: Text(_list[i].text,
+                  style: const TextStyle(
+                      fontFamily: kNaskhFont, fontSize: 19, height: 1.8)),
+              trailing: i == _zikr
+                  ? Icon(Icons.check_rounded, color: ctx.palette.primary)
+                  : Text(ar(_list[i].count)),
+              onTap: () {
+                setState(() {
+                  _zikr = i;
+                  target = _list[i].count;
+                  count = 0;
+                });
+                _save();
+                Navigator.pop(ctx);
               },
             ),
           ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final width = MediaQuery.sizeOf(context).width;
+    final ring = min(width * .74, 300.0);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('المسبحة'),
+        actions: [
+          IconButton(
+              tooltip: 'تصفير العدّاد',
+              onPressed: _reset,
+              icon: const Icon(Icons.restart_alt_rounded)),
+          const SizedBox(width: 6),
         ],
       ),
+      body: ListView(padding: kPagePadding, children: [
+        AppCard(
+          onTap: _chooseZikr,
+          child: Row(children: [
+            Expanded(
+              child: Text(_list.isEmpty ? '' : _list[_zikr].text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontFamily: kNaskhFont,
+                      fontSize: 23, height: 1.8, color: p.ink)),
+            ),
+            Icon(Icons.unfold_more_rounded, color: p.muted),
+          ]),
+        ),
+        const SizedBox(height: 26),
+        Center(
+          child: Semantics(
+            button: true,
+            label: 'تسبيح، $count من $target',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: increment,
+              child: ExcludeSemantics(
+                child: SizedBox.square(
+                  dimension: ring,
+                  child: CustomPaint(
+                    painter: _BeadsPainter(
+                        progress: count / target,
+                        on: p.primary,
+                        off: p.line,
+                        core: kPetrol),
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(ar(count),
+                              style: TextStyle(
+                                  fontFamily: kDisplayFont, wordSpacing: 4,
+                                  fontSize: ring * .25,
+                                  height: 1.1,
+                                  color: Colors.white)),
+                          Text('من ${ar(target)}',
+                              style: const TextStyle(
+                                  fontSize: 15, color: Color(0xFFCFE0E0))),
+                        ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 26),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: [
+            for (final n in {..._targets, target})
+              ChoiceChip(
+                label: Text(ar(n)),
+                selected: n == target,
+                showCheckmark: false,
+                onSelected: (_) {
+                  setState(() {
+                    target = n;
+                    count = 0;
+                  });
+                  _save();
+                },
+              ),
+          ],
+        ),
+        SectionTitle('هذا الأسبوع',
+            trailing: Text('المجموع ${ar(totalCount)}',
+                style: TextStyle(fontSize: 14, color: p.muted))),
+        AppCard(child: _WeekBars(_week, _day)),
+      ]),
     );
   }
 }
 
-// ═════════════════════════════════════════════
-//  PAINTERS
-// ═════════════════════════════════════════════
-
-/// Circular progress ring with gradient arc
-class _ProgressRingPainter extends CustomPainter {
+/// ٣٣ حبّة حول الزر، تُضاء بنسبة التقدّم في الدورة.
+class _BeadsPainter extends CustomPainter {
   final double progress;
-  _ProgressRingPainter(this.progress);
+  final Color on, off, core;
+  const _BeadsPainter(
+      {required this.progress, required this.on, required this.off, required this.core});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 6;
-
-    // track
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.12)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7,
-    );
-
-    if (progress <= 0) return;
-
-    // progress arc
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -pi / 2,
-      2 * pi * progress,
-      false,
-      Paint()
-        ..shader = SweepGradient(
-          startAngle: -pi / 2,
-          endAngle:   -pi / 2 + 2 * pi * progress,
-          colors: const [kAccent, kAccentLight, kAccent],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(Rect.fromCircle(center: center, radius: radius))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // glowing dot at tip of arc
-    final tipAngle = -pi / 2 + 2 * pi * progress;
-    final tipX     = center.dx + radius * cos(tipAngle);
-    final tipY     = center.dy + radius * sin(tipAngle);
-
-    canvas.drawCircle(
-      Offset(tipX, tipY),
-      7,
-      Paint()
-        ..color = kAccentLight.withValues(alpha: 0.5)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    canvas.drawCircle(
-      Offset(tipX, tipY),
-      4.5,
-      Paint()..color = Colors.white,
-    );
+    const n = 33;
+    final c = size.center(Offset.zero), r = size.width / 2;
+    canvas.drawPath(khatamPath(c, r * .84), Paint()..color = core);
+    final lit = (progress * n).floor();
+    for (var i = 0; i < n; i++) {
+      final a = -pi / 2 - i * 2 * pi / n; // عكس عقارب الساعة، مع اتجاه القراءة
+      canvas.drawCircle(c + Offset(cos(a), sin(a)) * (r - 7), 6.2,
+          Paint()..color = i < lit ? on : off);
+    }
   }
 
   @override
-  bool shouldRepaint(_ProgressRingPainter old) =>
-      old.progress != progress;
+  bool shouldRepaint(_BeadsPainter old) =>
+      old.progress != progress || old.on != on;
 }
 
-/// Hero background geometric pattern
-class _HeroBgPainter extends CustomPainter {
+class _WeekBars extends StatelessWidget {
+  final List<int> values;
+  final DateTime today;
+  const _WeekBars(this.values, this.today);
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.025)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-
-    // top-left arcs
-    for (int i = 1; i <= 5; i++) {
-      canvas.drawCircle(Offset(0, 0), i * 65.0, paint);
-    }
-
-    // bottom-right arcs
-    for (int i = 1; i <= 4; i++) {
-      canvas.drawCircle(
-          Offset(size.width, size.height), i * 75.0, paint);
-    }
-
-    // star dots
-    final dotPaint = Paint()..color = Colors.white.withValues(alpha: 0.07);
-    final rng = Random(99);
-    for (int i = 0; i < 25; i++) {
-      canvas.drawCircle(
-        Offset(rng.nextDouble() * size.width,
-            rng.nextDouble() * size.height),
-        rng.nextDouble() * 1.8 + 0.4,
-        dotPaint,
-      );
-    }
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final top = max(1, values.reduce(max));
+    return SizedBox(
+      height: 132,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        for (final (i, v) in values.indexed)
+          Expanded(
+            child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Text(v == 0 ? '' : ar(v),
+                  style: TextStyle(fontSize: 12, color: p.muted)),
+              const SizedBox(height: 4),
+              Container(
+                height: 3 + 72 * v / top,
+                margin: const EdgeInsets.symmetric(horizontal: 9),
+                decoration: BoxDecoration(
+                    color: i == 6 ? p.primary : p.primary.withValues(alpha: .35),
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(5))),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                  i == 6
+                      ? 'اليوم'
+                      : kWeekdays[DateTime(today.year, today.month,
+                                  today.day - 6 + i)
+                              .weekday -
+                          1].replaceFirst('ال', ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  softWrap: false,
+                  style: TextStyle(fontSize: 11, color: p.muted)),
+            ]),
+          ),
+      ]),
+    );
   }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter _) => false;
 }

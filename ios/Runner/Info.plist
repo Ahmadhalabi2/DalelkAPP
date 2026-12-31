@@ -5,22 +5,13 @@
     <!-- Location Permissions -->
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>نحتاج لموقعك لتحديد أوقات الصلاة بدقة</string>
-    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>نحتاج لموقعك المستمر لتحديد أوقات الصلاة وإرسال الإشعارات في الوقت المناسب</string>
-    
-    <!-- Background Modes for Notifications -->
-    <key>UIBackgroundModes</key>
-    <array>
-        <string>fetch</string>
-        <string>remote-notification</string>
-    </array>
     
     <key>CADisableMinimumFrameDurationOnPhone</key>
     <true/>
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>Dalelk</string>
+    <string>دليلك</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>

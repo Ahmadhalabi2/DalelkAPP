@@ -1,0 +1,3 @@
+# نص المصحف: لا يُعدَّل حرف منه، ولا حتى نهايات الأسطر
+assets/quran/quran.txt -text
+tool/quran/quran_uthmani.json -text

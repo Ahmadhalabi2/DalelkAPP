@@ -1,3 +1,4 @@
+import 'package:dalelk/services/hijri_service.dart';
 import 'package:dalelk/services/notification_service.dart';
 import 'package:dalelk/services/prayer_times_service.dart';
 import 'package:flutter/services.dart';
@@ -7,9 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'helpers.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const damascus = SavedLocation(33.5138, 36.2765, 'SY');
+  tearDown(() => HijriService.offset = 0);
 
   group('المواقيت', () {
     test('دمشق قريبة من القيم المرجعية لرابطة العالم الإسلامي', () {
@@ -76,6 +79,10 @@ void main() {
         if (call.method == 'cancel') scheduled.remove(args['id']);
         return switch (call.method) {
           'initialize' || 'canScheduleExactNotifications' => true,
+          'pendingNotificationRequests' => [
+              for (final id in scheduled.keys)
+                {'id': id, 'title': '', 'body': '', 'payload': ''},
+            ],
           _ => null,
         };
       });
@@ -96,22 +103,76 @@ void main() {
       expect(scheduled.keys, unorderedEquals([1001, 1002, 1003]));
     });
 
-    test('سبعة أيام من الصلوات، بمواقيت تتغير من يوم لآخر', () async {
-      SharedPreferences.setMockInitialValues({
-        'prayer_lat': damascus.lat,
-        'prayer_lng': damascus.lng,
-        'prayer_country_code': 'SY',
-      });
+    const saved = {
+      'prayer_lat': 33.5138,
+      'prayer_lng': 36.2765,
+      'prayer_country_code': 'SY',
+    };
+    List<String> titles() => [for (final n in scheduled.values) n['title']];
+
+    test('أربعة عشر يوماً من الصلوات، بمواقيت تتغير من يوم لآخر', () async {
+      SharedPreferences.setMockInitialValues(saved);
       await NotificationService.schedulePrayers();
-      expect(scheduled.length, inInclusiveRange(30, 35));
+      final prayers = scheduled.keys.where((id) => id % 10 < 5);
+      expect(prayers.length, inInclusiveRange(65, 70));
+      expect(titles().where((t) => t == 'جدّد تنبيهات الصلاة').length, 1);
       final now = DateTime.now();
-      final loc = tz.local;
-      for (var d = 1; d < 7; d++) {
-        final expected = PrayerTimesService.calculate(
+      for (var d = 1; d < 14; d++) {
+        final maghrib = PrayerTimesService.calculate(
             damascus, DateTime(now.year, now.month, now.day + d)).maghrib;
-        final s = scheduled[2040 + d]!['scheduledDateTime'] as String;
-        final e = tz.TZDateTime.from(expected, loc);
-        expect(s, contains('T${formatTime24(e)}'));
+        final e = tz.TZDateTime.from(maghrib, tz.local);
+        String two(int n) => '$n'.padLeft(2, '0');
+        expect(scheduled[3000 + d * 10 + 3]!['scheduledDateTime'],
+            contains('T${two(e.hour)}:${two(e.minute)}'));
+      }
+    });
+
+    test('إطفاء صلاة يلغي تنبيهاتها، وتُحذف معرّفات الإصدار القديم', () async {
+      SharedPreferences.setMockInitialValues(saved);
+      await NotificationService.schedulePrayers();
+      expect(titles().where((t) => t.contains('الفجر')), isNotEmpty);
+      scheduled[2041] = {};
+      SharedPreferences.setMockInitialValues({...saved, 'notif_fajr': false});
+      await NotificationService.schedulePrayers();
+      expect(scheduled.containsKey(2041), isFalse);
+      expect(titles().where((t) => t.contains('صلاة الفجر')), isEmpty);
+    });
+
+    test('رمضان: إفطار وسحور كل يوم، والزكاة وليالي الوتر ثم العيد', () async {
+      SharedPreferences.setMockInitialValues(saved);
+      pretendHijri(9, 18);
+      await NotificationService.schedulePrayers();
+      expect(titles().where((t) => t == 'وقت السحور').length, greaterThan(9));
+      expect(titles().where((t) => t == 'حان وقت الإفطار').length, greaterThan(9));
+      for (final n in ['٢١', '٢٣', '٢٥', '٢٧', '٢٩']) {
+        expect(titles(), contains('الليلة ليلة $n من رمضان'));
+      }
+      expect(titles(), contains('زكاة الفطر'));
+      expect(titles(), contains('عيدكم مبارك'));
+
+      SharedPreferences.setMockInitialValues(
+          {...saved, 'notif_suhoor': false, 'notif_season': false});
+      await NotificationService.schedulePrayers();
+      expect(titles(), isNot(contains('وقت السحور')));
+      expect(titles(), isNot(contains('عيدكم مبارك')));
+    });
+
+    test('خارج رمضان لا سحور ولا إفطار', () async {
+      SharedPreferences.setMockInitialValues(saved);
+      pretendHijri(5, 1);
+      await NotificationService.schedulePrayers();
+      expect(titles(), isNot(contains('وقت السحور')));
+      expect(titles(), contains('حان وقت صلاة المغرب'));
+    });
+
+    test('كل النصوص بأرقام عربية', () async {
+      SharedPreferences.setMockInitialValues(
+          {...saved, 'prayer_notification_offset': 10});
+      pretendHijri(9, 18);
+      await NotificationService.schedulePrayers();
+      await NotificationService.scheduleAzkar();
+      for (final n in scheduled.values) {
+        expect('${n['title']} ${n['body']}', isNot(matches('[0-9]')));
       }
     });
 
@@ -120,5 +181,17 @@ void main() {
       await NotificationService.schedulePrayers();
       expect(scheduled, isEmpty);
     });
+  });
+
+  test('الموسم يتبع التاريخ الهجري', () {
+    pretendHijri(9, 5);
+    expect(Season.at(DateTime.now()).kind, SeasonKind.ramadan);
+    expect(Season.at(DateTime.now()).day, 5);
+    pretendHijri(10, 2);
+    expect(Season.at(DateTime.now()).kind, SeasonKind.eidFitr);
+    pretendHijri(8, 20);
+    expect(Season.at(DateTime.now()).kind, SeasonKind.beforeRamadan);
+    pretendHijri(4, 1);
+    expect(Season.at(DateTime.now()).kind, SeasonKind.none);
   });
 }

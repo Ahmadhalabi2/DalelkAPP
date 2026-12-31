@@ -1,13 +1,13 @@
-import 'dart:convert';
+import 'dart:isolate';
+
 import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../utils/arabic_text.dart';
 
-/// بيانات المصحف من الملف المرفق مع التطبيق (تعمل بدون إنترنت).
+/// المصحف كاملاً من ملف داخل التطبيق: لا إنترنت، ويُقرأ مرة واحدة في الخلفية.
 class QuranApi {
   static const int totalPages = 604;
 
-  // بداية كل جزء في مصحف المدينة: 1، ثم 22، 42، ... مع استثناء الجزأين 7 و11
   static int getJuzStartPage(int juz) => switch (juz) {
         <= 1 => 1,
         7 => 121,
@@ -15,33 +15,70 @@ class QuranApi {
         _ => (juz - 1) * 20 + 2,
       };
 
-  static Future<List<dynamic>>? _raw;
-  static Future<Map<int, List<Ayah>>>? _pages;
+  static Future<Quran>? _quran;
 
-  static Future<List<dynamic>> _surahsJson() => _raw ??= () async {
-        final s = await rootBundle.loadString('assets/json/quran_uthmani.json');
-        return (json.decode(s)['data']['surahs'] as List);
-      }();
+  static Future<Quran> load() => _quran ??= () async {
+        final raw = await rootBundle.loadString('assets/quran/quran.txt',
+            cache: false);
+        return Isolate.run(() => parseQuran(raw));
+      }()
+          .catchError((Object e) {
+        _quran = null; // تُعاد المحاولة في الطلب التالي
+        throw e;
+      });
+}
 
-  static Future<List<Surah>> getAllSurahs() async =>
-      [for (final s in await _surahsJson()) Surah.fromJson(s)];
+class Quran {
+  final List<Surah> surahs;
 
-  /// الآيات مجمّعة حسب رقم الصفحة — تُحسب مرة واحدة ثم تبقى في الذاكرة.
-  static Future<Map<int, List<Ayah>>> getAllPagesAyahs() =>
-      _pages ??= _surahsJson().then(_groupByPage);
+  /// الفهرس 0 هو الصفحة 1.
+  final List<List<Ayah>> pages;
+  const Quran(this.surahs, this.pages);
 
-  static Map<int, List<Ayah>> _groupByPage(List<dynamic> surahs) {
-    final pages = <int, List<Ayah>>{};
-    for (final surah in surahs) {
-      final int surahNumber = surah['number'];
-      for (final a in surah['ayahs']) {
-        final ayah = Ayah.fromJson(a, surahNumber);
-        final hasBasmala = ayah.numberInSurah == 1 && surahNumber != 1;
-        pages.putIfAbsent(ayah.pageNumber, () => []).add(hasBasmala
-            ? ayah.copyWith(text: stripBasmala(ayah.text))
-            : ayah);
+  List<Ayah> page(int number) => pages[number - 1];
+
+  Ayah ayah(int surah, int number) {
+    for (var p = surahs[surah - 1].startPage; ; p++) {
+      for (final a in page(p)) {
+        if (a.surahNumber == surah && a.numberInSurah == number) return a;
       }
     }
-    return pages;
   }
+}
+
+/// الصيغة موصوفة في tool/quran/build.py.
+Quran parseQuran(String raw) {
+  final surahs = <Surah>[];
+  final pages = List.generate(QuranApi.totalPages, (_) => <Ayah>[]);
+  late List<String> head;
+  var number = 0, inSurah = 0;
+  for (final line in raw.split('\n')) {
+    final f = line.split('|');
+    if (line.startsWith('#')) {
+      head = f;
+      number = int.parse(f[0].substring(1));
+      inSurah = 0;
+      continue;
+    }
+    inSurah++;
+    final page = int.parse(f[0]), juz = int.parse(f[1]);
+    if (inSurah == 1) {
+      surahs.add(Surah(
+        number: number,
+        isMeccan: head[1] == '1',
+        ayahCount: int.parse(head[2]),
+        startPage: page,
+        juz: juz,
+      ));
+    }
+    pages[page - 1].add(Ayah(
+      text: inSurah == 1 && number != 1 ? stripBasmala(f[3]) : f[3],
+      numberInSurah: inSurah,
+      surahNumber: number,
+      juzNumber: juz,
+      hizbQuarter: int.parse(f[2]),
+      pageNumber: page,
+    ));
+  }
+  return Quran(surahs, pages);
 }

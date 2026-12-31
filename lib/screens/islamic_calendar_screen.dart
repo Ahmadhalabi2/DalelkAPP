@@ -1,375 +1,147 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:hijri/hijri_calendar.dart';
-import '../widgets/app_drawer.dart';
-import '../widgets/bottom_nav_bar.dart';
-import '../theme/app_colors.dart';
-import '../widgets/app_top_bar.dart';
-import '../widgets/hero_background.dart';
+import 'package:provider/provider.dart';
+import '../services/hijri_service.dart';
+import '../services/prayer_state.dart';
 import '../utils/arabic_text.dart';
+import '../widgets/kit.dart';
 
-
-class _IslamicEvent {
-  final String   name;
-  final int      hijriMonth;
-  final int      hijriDay;
-  final String   desc;
-  final IconData icon;
-  final Color    color;
-  const _IslamicEvent({required this.name, required this.hijriMonth,
-      required this.hijriDay, required this.desc,
-      required this.icon, required this.color});
-}
-
+/// (الاسم، الشهر الهجري، اليوم)
 const _events = [
-  _IslamicEvent(name: 'رأس السنة الهجرية', hijriMonth: 1,  hijriDay: 1,
-    desc: 'بداية العام الهجري الجديد',
-    icon: Icons.celebration_rounded,       color: Color(0xFF1b4332)),
-  _IslamicEvent(name: 'عاشوراء',           hijriMonth: 1,  hijriDay: 10,
-    desc: 'صيام يوم عاشوراء يكفّر سنة ماضية',
-    icon: Icons.star_rounded,              color: Color(0xFF5C6BC0)),
-  _IslamicEvent(name: 'المولد النبوي',     hijriMonth: 3,  hijriDay: 12,
-    desc: 'ذكرى مولد النبي محمد ﷺ',
-    icon: Icons.mosque_rounded,            color: Color(0xFFC5A059)),
-  _IslamicEvent(name: 'الإسراء والمعراج', hijriMonth: 7,  hijriDay: 27,
-    desc: 'ليلة رُفع فيها النبي ﷺ إلى السماوات',
-    icon: Icons.nightlight_round,          color: Color(0xFF7B1FA2)),
-  _IslamicEvent(name: 'بداية رمضان',      hijriMonth: 9,  hijriDay: 1,
-    desc: 'بداية شهر رمضان المبارك',
-    icon: Icons.cruelty_free_rounded,      color: Color(0xFF00897B)),
-  _IslamicEvent(name: 'ليلة القدر',       hijriMonth: 9,  hijriDay: 27,
-    desc: 'خير من ألف شهر — العشر الأواخر',
-    icon: Icons.brightness_5_rounded,      color: Color(0xFFD4AF37)),
-  _IslamicEvent(name: 'عيد الفطر',        hijriMonth: 10, hijriDay: 1,
-    desc: 'عيد الفطر المبارك بعد رمضان',
-    icon: Icons.favorite_rounded,          color: Color(0xFF43A047)),
-  _IslamicEvent(name: 'يوم عرفة',         hijriMonth: 12, hijriDay: 9,
-    desc: 'صيامه يكفّر سنتين — ركن الحج الأعظم',
-    icon: Icons.location_on_rounded,       color: Color(0xFFEF6C00)),
-  _IslamicEvent(name: 'عيد الأضحى',       hijriMonth: 12, hijriDay: 10,
-    desc: 'عيد الأضحى المبارك',
-    icon: Icons.celebration_rounded,       color: Color(0xFF8D6E63)),
+  ('رأس السنة الهجرية', 1, 1),
+  ('عاشوراء', 1, 10),
+  ('المولد النبوي', 3, 12),
+  ('الإسراء والمعراج', 7, 27),
+  ('أول رمضان', 9, 1),
+  ('ليلة السابع والعشرين', 9, 27),
+  ('عيد الفطر', 10, 1),
+  ('يوم عرفة', 12, 9),
+  ('عيد الأضحى', 12, 10),
 ];
-
-class _EventWithDays {
-  final _IslamicEvent event;
-  final DateTime gregorian;
-  final int daysLeft;
-  const _EventWithDays(
-      {required this.event, required this.gregorian, required this.daysLeft});
-}
 
 class IslamicCalendarScreen extends StatefulWidget {
   const IslamicCalendarScreen({super.key});
   @override
-  State<IslamicCalendarScreen> createState() =>
-      _IslamicCalendarScreenState();
+  State<IslamicCalendarScreen> createState() => _IslamicCalendarScreenState();
 }
 
 class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
-  late HijriCalendar _today;
-  late List<_EventWithDays> _sorted;
-
-  @override
-  void initState() {
-    super.initState();
-    _today  = HijriCalendar.now();
-    _sorted = _buildSorted();
-  }
-
-  List<_EventWithDays> _buildSorted() {
-    final now = DateTime.now();
-    return _events.map((e) {
-      HijriCalendar h = HijriCalendar()
-        ..hYear  = _today.hYear
-        ..hMonth = e.hijriMonth
-        ..hDay   = e.hijriDay;
-      DateTime greg =
-          h.hijriToGregorian(h.hYear, h.hMonth, h.hDay);
-      if (greg.isBefore(now.subtract(const Duration(days: 1)))) {
-        h.hYear++;
-        greg = h.hijriToGregorian(h.hYear, h.hMonth, h.hDay);
-      }
-      return _EventWithDays(
-          event: e,
-          gregorian: greg,
-          daysLeft: greg.difference(now).inDays + 1);
-    }).toList()
-      ..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
-  }
+  int _shift = 0; // أشهر عن الشهر الحالي
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final size   = MediaQuery.of(context).size;
+    final p = context.palette;
+    final now = context.watch<PrayerState>().now;
+    final today = HijriService.of(now);
+    final m = today.year * 12 + today.month - 1 + _shift;
+    final (year, month) = (m ~/ 12, m % 12 + 1);
+    final first = HijriService.toGregorian(year, month, 1);
+    final length = HijriService.daysInMonth(year, month);
+    final lead = (first.weekday + 1) % 7; // الأسبوع يبدأ السبت
+    final upcoming = [
+      for (final (name, em, ed) in _events)
+        () {
+          var date = HijriService.toGregorian(today.year, em, ed);
+          if (daysBetween(now, date) < 0) {
+            date = HijriService.toGregorian(today.year + 1, em, ed);
+          }
+          return (name, date, daysBetween(now, date));
+        }(),
+    ]..sort((a, b) => a.$3.compareTo(b.$3));
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ),
-      child: Scaffold(
-        backgroundColor:
-            isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
-        extendBodyBehindAppBar: true,
-        drawer: const AppDrawer(),
-        bottomNavigationBar: const BottomNavBar(currentIndex: -1),
-        appBar: _buildAppBar(),
-        body: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(child: _buildHero(isDark, size)),
-
-            // next event
-            if (_sorted.isNotEmpty)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                sliver: SliverToBoxAdapter(
-                    child: _buildNextCard(_sorted.first, isDark)),
-              ),
-
-            // section label
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 10),
-              sliver: SliverToBoxAdapter(
-                  child: _sectionLabel('جميع المناسبات', isDark)),
-            ),
-
-            // list
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (ctx, i) => _buildEventRow(_sorted[i], isDark),
-                  childCount: _sorted.length,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  PreferredSizeWidget _buildAppBar() {
-    return AppTopBar(
-      title: 'المناسبات الإسلامية',
-    );
-  }
-
-  Widget _buildHero(bool isDark, Size size) {
-    const months = kHijriMonths;
-    final now = DateTime.now();
-
-    return Stack(children: [
-      HeroBackground(
-        height: size.height * 0.3,
-        radius: 44,
-        painter: _CalendarBgPainter(),
-      ),
-      SizedBox(
-        height: size.height * 0.3,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
-            child: Column(mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-              // hijri date card
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                      color: kAccent.withValues(alpha: 0.3), width: 1),
-                ),
-                child: Row(children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: kAccent.withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.calendar_today_rounded,
-                        color: kAccentLight, size: 22),
-                  ),
-                  const SizedBox(width: 14),
-                  Column(crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    const Text('اليوم الهجري',
-                        style: TextStyle(color: Colors.white60, fontSize: 11)),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${_today.hDay} ${months[_today.hMonth - 1]} ${_today.hYear} هـ',
-                      style: const TextStyle(color: Colors.white,
-                          fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                    Text(
-                      '${now.day}/${now.month}/${now.year}',
-                      style: const TextStyle(
-                          color: Colors.white54, fontSize: 12),
-                    ),
-                  ]),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    ]);
-  }
-
-  Widget _buildNextCard(_EventWithDays e, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: e.event.color.withValues(alpha: isDark ? 0.12 : 0.07),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: e.event.color.withValues(alpha: 0.3), width: 1.5),
-        boxShadow: [BoxShadow(
-          color: e.event.color.withValues(alpha: 0.12),
-          blurRadius: 16, offset: const Offset(0, 5))],
-      ),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: e.event.color.withValues(alpha: 0.15),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(e.event.icon, color: e.event.color, size: 24),
-        ),
-        const SizedBox(width: 14),
-        Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: e.event.color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Text('المناسبة القادمة',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
-                    color: Colors.grey)),
-          ),
-          const SizedBox(height: 4),
-          Text(e.event.name, style: TextStyle(
-              fontSize: 17, fontWeight: FontWeight.w800,
-              color: isDark ? Colors.white : const Color(0xFF1a1a1a))),
-          const SizedBox(height: 2),
-          Text(e.event.desc, style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.grey[400] : Colors.grey[600])),
-          const SizedBox(height: 4),
-          Text(
-            '${e.gregorian.day}/${e.gregorian.month}/${e.gregorian.year}',
-            style: TextStyle(fontSize: 11, color: e.event.color,
-                fontWeight: FontWeight.w600),
-          ),
-        ])),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-              color: e.event.color,
-              borderRadius: BorderRadius.circular(16)),
+    return Scaffold(
+      appBar: AppBar(title: const Text('التقويم')),
+      body: ListView(padding: kPagePadding, children: [
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 14),
           child: Column(children: [
-            Text(
-              e.daysLeft <= 0 ? 'اليوم' : '${e.daysLeft}',
-              style: const TextStyle(color: Colors.white, fontSize: 24,
-                  fontWeight: FontWeight.w900, fontFamily: 'Cairo'),
+            Row(children: [
+              IconButton(
+                  tooltip: 'الشهر السابق',
+                  onPressed: () => setState(() => _shift--),
+                  icon: const Icon(Icons.chevron_left)),
+              Expanded(
+                child: Text('${kHijriMonths[month - 1]} ${ar(year)}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontFamily: kDisplayFont, wordSpacing: 4, fontSize: 22, color: p.ink)),
+              ),
+              IconButton(
+                  tooltip: 'الشهر التالي',
+                  onPressed: () => setState(() => _shift++),
+                  icon: const Icon(Icons.chevron_right)),
+            ]),
+            GridView.count(
+              crossAxisCount: 7,
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final d in ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'])
+                  Center(
+                      child: Text(d,
+                          style: TextStyle(fontSize: 13, color: p.muted))),
+                for (var i = 0; i < lead; i++) const SizedBox.shrink(),
+                for (var d = 1; d <= length; d++)
+                  _DayCell(
+                    day: d,
+                    gregorian: DateTime(first.year, first.month, first.day + d - 1),
+                    isToday: _shift == 0 && d == today.day,
+                    event: _events.any((e) => e.$2 == month && e.$3 == d),
+                  ),
+              ],
             ),
-            if (e.daysLeft > 0)
-              const Text('يوم', style: TextStyle(
-                  color: Colors.white70, fontSize: 10)),
           ]),
         ),
+        const SectionTitle('المناسبات القادمة'),
+        TileGroup(children: [
+          for (final (name, date, left) in upcoming)
+            RowTile(
+              title: name,
+              subtitle: '${kWeekdays[date.weekday - 1]} ${formatDate(date)}',
+              trailing: Text(left == 0 ? 'اليوم' : 'بعد ${days(left)}',
+                  style: TextStyle(fontSize: 14, color: p.primary)),
+            ),
+        ]),
+        const SizedBox(height: 14),
+        Text(
+            'التقويم حسابي (أم القرى)، وقد يختلف يوماً عن رؤية الهلال في بلدك. يمكنك تعديله من الإعدادات.',
+            style: TextStyle(fontSize: 13, height: 1.8, color: p.muted)),
       ]),
     );
-  }
-
-  Widget _buildEventRow(_EventWithDays e, bool isDark) {
-    final isSoon = e.daysLeft <= 14;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.15 : 0.04),
-          blurRadius: 10, offset: const Offset(0, 3))],
-      ),
-      child: Row(children: [
-        Container(
-          width: 46, height: 46,
-          decoration: BoxDecoration(
-            color: e.event.color.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(e.event.icon, color: e.event.color, size: 20),
-        ),
-        const SizedBox(width: 14),
-        Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(e.event.name, style: TextStyle(
-              fontWeight: FontWeight.w700, fontSize: 14,
-              color: isDark ? Colors.white : const Color(0xFF1a1a1a))),
-          const SizedBox(height: 2),
-          Text(
-            '${e.gregorian.day}/${e.gregorian.month}/${e.gregorian.year}',
-            style: TextStyle(fontSize: 11,
-                color: isDark ? Colors.grey[500] : Colors.grey[500]),
-          ),
-        ])),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: isSoon
-                ? e.event.color.withValues(alpha: 0.15)
-                : (isDark ? Colors.grey[800] : Colors.grey[100]),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            e.daysLeft <= 0 ? 'اليوم' : '${e.daysLeft} يوم',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
-                color: isSoon ? e.event.color
-                    : (isDark ? Colors.grey[400] : Colors.grey[600])),
-          ),
-        ),
-      ]),
-    );
-  }
-
-  Widget _sectionLabel(String text, bool isDark) {
-    return Row(children: [
-      Container(width: 4, height: 18,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-                colors: [kAccent, kAccentLight],
-                begin: Alignment.topCenter, end: Alignment.bottomCenter),
-            borderRadius: BorderRadius.circular(4),
-          )),
-      const SizedBox(width: 10),
-      Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800,
-          color: isDark ? Colors.white : const Color(0xFF1a1a1a))),
-    ]);
   }
 }
 
-class _CalendarBgPainter extends CustomPainter {
+class _DayCell extends StatelessWidget {
+  final int day;
+  final DateTime gregorian;
+  final bool isToday, event;
+  const _DayCell(
+      {required this.day, required this.gregorian, required this.isToday, required this.event});
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.025)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (int i = 1; i <= 6; i++) {
-      canvas.drawCircle(Offset(size.width, 0), i * 55.0, p);
-    }
-    for (int i = 1; i <= 4; i++) {
-      canvas.drawCircle(Offset(0, size.height), i * 60.0, p);
-    }
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final on = Theme.of(context).colorScheme.onPrimary;
+    return Container(
+      margin: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+          color: isToday ? p.primary : event ? p.tint : null,
+          borderRadius: BorderRadius.circular(10)),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(children: [
+        Text(ar(day),
+            style: TextStyle(
+                fontSize: 16,
+                height: 1.25,
+                fontWeight: isToday || event ? FontWeight.w600 : FontWeight.w400,
+                color: isToday ? on : p.ink)),
+        Text(ar(gregorian.day),
+            style: TextStyle(
+                fontSize: 11, height: 1.2, color: isToday ? on : p.muted)),
+        ]),
+      ),
+    );
   }
-  @override
-  bool shouldRepaint(covariant CustomPainter _) => false;
 }

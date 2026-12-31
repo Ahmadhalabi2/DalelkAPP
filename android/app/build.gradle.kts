@@ -5,7 +5,6 @@ plugins {
     id("com.android.application")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.google.gms.google-services")
 }
 
 val keystoreProperties = Properties()
@@ -44,7 +43,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        multiDexEnabled = true
+    }
+
+    androidResources {
+        // ترجمات مكتبات أندرويد لعشرات اللغات لا يحتاجها تطبيق عربي
+        localeFilters += listOf("ar", "en")
     }
 
     buildTypes {

@@ -1,117 +1,134 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'screens/splash_screen.dart';
-import 'screens/home_screen.dart';
-import 'screens/quran_screen.dart';
-import 'screens/surah_detail_screen.dart';
-import 'screens/other_screens.dart';
-import 'screens/masbaha_screen.dart';
-import 'screens/azkar_screen.dart';
-import 'screens/prayer_times_screen.dart';
-import 'screens/asma_allah_screen.dart';
-import 'screens/qibla_screen.dart';
-import 'screens/settings_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'screens/eid_screen.dart';
 import 'screens/islamic_calendar_screen.dart';
 import 'screens/islamic_quiz_screen.dart';
-import 'screens/quran_tracker_screen.dart';
+import 'screens/masbaha_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'screens/qibla_screen.dart';
 import 'screens/quran_search_screen.dart';
-import 'services/theme_service.dart';
-import 'services/quran_audio_service.dart';
+import 'screens/quran_tracker_screen.dart';
+import 'screens/ramadan_screen.dart';
+import 'screens/reader_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/simple_screens.dart';
+import 'services/hijri_service.dart';
 import 'services/notification_service.dart';
+import 'services/prayer_state.dart';
+import 'services/prayer_times_service.dart';
+import 'services/quran_api.dart';
+import 'services/quran_audio_service.dart';
+import 'services/reader_settings.dart';
+import 'services/reading_progress.dart';
 import 'services/review_service.dart';
+import 'services/theme_service.dart';
+import 'theme/app_theme.dart';
+import 'widgets/app_shell.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  LicenseRegistry.addLicense(() async* {
+    for (final f in ['Amiri', 'AmiriQuran', 'ReemKufi', 'PlexArabic']) {
+      yield LicenseEntryWithLineBreaks(
+          [f], await rootBundle.loadString('assets/fonts/$f-OFL.txt'));
+    }
+  });
 
-  // تثبيت الاتجاه الرأسي
-  SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // الإعدادات تُقرأ قبل أول إطار (ملف محلي صغير) فلا يومض المظهر أو المدينة
+  final prefs = await SharedPreferences.getInstance();
+  HijriService.read(prefs);
+  ReadingProgress.read(prefs);
+  final location = await PrayerTimesService.savedLocation();
+  // من حدّث وكان يستخدم التطبيق لا يرى شاشة البداية
+  final started = prefs.getBool(OnboardingScreen.doneKey) ??
+      (location != null || prefs.containsKey('permissions_requested'));
 
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => ThemeService()),
-        ChangeNotifierProvider(create: (_) => QuranAudioService()..init()),
-      ],
-      child: const DalelkApp(),
-    ),
-  );
-  // طلب التقييم بعد عدة أيام
-  ReviewService.checkAndRequestReview();
+  runApp(MultiProvider(
+    providers: [
+      ChangeNotifierProvider(create: (_) => ThemeService(ThemeService.read(prefs))),
+      ChangeNotifierProvider(create: (_) => ReaderSettings(prefs)),
+      ChangeNotifierProvider(create: (_) => PrayerState(location)),
+      ChangeNotifierProvider(create: (_) => QuranAudioService()..init()),
+    ],
+    child: DalelkApp(home: started ? const AppShell() : const OnboardingScreen()),
+  ));
+
+  WidgetsBinding.instance.addPostFrameCallback((_) => _afterFirstFrame());
+}
+
+/// كل ما لا تحتاجه الشاشة الأولى يعمل بعد ظهورها.
+Future<void> _afterFirstFrame() async {
+  QuranApi.load().ignore();
+  try {
+    await NotificationService.openLaunchRoute();
+    await Future<void>.delayed(const Duration(seconds: 2));
+    // تجديد الجدولة في كل فتح: يمدّد الأيام القادمة ويصلح أي نقص
+    await NotificationService.scheduleAzkar();
+    await NotificationService.schedulePrayers();
+  } catch (e) {
+    debugPrint('Notifications bootstrap failed: $e');
+  }
+  await ReviewService.checkAndRequestReview();
 }
 
 class DalelkApp extends StatelessWidget {
-  const DalelkApp({super.key});
+  final Widget home;
+  const DalelkApp({super.key, required this.home});
+
+  static final _light = buildTheme(Brightness.light);
+  static final _dark = buildTheme(Brightness.dark);
+
+  static final _routes = <String, WidgetBuilder>{
+    '/masbaha': (_) => const MasbahaScreen(),
+    '/duaa': (_) => const DuaaScreen(),
+    '/asma-allah': (_) => const AsmaAllahScreen(),
+    '/qibla': (_) => const QiblaScreen(),
+    '/ramadan': (_) => const RamadanScreen(),
+    '/eid': (_) => const EidScreen(),
+    '/islamic-calendar': (_) => const IslamicCalendarScreen(),
+    '/quran-tracker': (_) => const QuranTrackerScreen(),
+    '/quran-search': (_) => const QuranSearchScreen(),
+    '/quiz': (_) => const IslamicQuizScreen(),
+    '/settings': (_) => const SettingsScreen(),
+    '/about': (_) => const AboutScreen(),
+    '/contact': (_) => const ContactScreen(),
+  };
 
   @override
-  Widget build(BuildContext context) {
-    final themeService = context.watch<ThemeService>();
-    return MaterialApp(
-      title: 'دليلك',
-      navigatorKey: navigatorKey,
-      debugShowCheckedModeBanner: false,
-      theme: ThemeService.lightTheme,
-      darkTheme: ThemeService.darkTheme,
-      themeMode: themeService.themeMode,
-      // ── أداء: انتقالات أسرع ──
-      builder: (context, child) => RepaintBoundary(child: child!),
-      initialRoute: '/',
-      // ── Page transition أسرع وأنعم ──
-      onGenerateRoute: (settings) {
-        // ── Quran page routes ──
-        if (settings.name?.startsWith('/quran/page/') ?? false) {
-          final pageNumber = int.tryParse(settings.name!.split('/').last);
-          if (pageNumber != null) {
-            return _smoothRoute(SurahDetailScreen(pageNumber: pageNumber));
-          }
-        } else if (settings.name?.startsWith('/quran/') ?? false) {
-          final id = int.tryParse(settings.name!.split('/').last);
-          if (id != null) {
-            return _smoothRoute(SurahDetailScreen(surahNumber: id));
-          }
-        }
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'دليلك',
+        navigatorKey: navigatorKey,
+        debugShowCheckedModeBanner: false,
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: context.watch<ThemeService>().themeMode,
+        locale: const Locale('ar', 'EG'), // أرقام عربية في منتقي الوقت أيضاً
+        supportedLocales: const [Locale('ar', 'EG')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: home,
+        onGenerateRoute: (settings) {
+          final name = settings.name ?? '';
+          final builder = _routes[name] ?? _quranRoute(name);
+          return builder == null
+              ? null
+              : MaterialPageRoute<void>(builder: builder, settings: settings);
+        },
+      );
 
-        // ── Named routes ──
-        final routes = <String, Widget Function()>{
-          '/': ()                => const SplashScreen(),
-          '/home': ()            => const HomeScreen(),
-          '/quran': ()           => const QuranScreen(),
-          '/masbaha': ()         => const MasbahaScreen(),
-          '/azkar': ()           => const AzkarScreen(),
-          '/prayer-times': ()    => const PrayerTimesScreen(),
-          '/duaa': ()            => const DuaaScreen(),
-          '/about': ()           => const AboutScreen(),
-          '/contact': ()         => const ContactScreen(),
-          '/asma-allah': ()      => const AsmaAllahScreen(),
-          '/qibla': ()           => const QiblaScreen(),
-          '/settings': ()        => const SettingsScreen(),
-          '/islamic-calendar': ()=> const IslamicCalendarScreen(),
-          '/quiz': ()            => const IslamicQuizScreen(),
-          '/quran-tracker': ()   => const QuranTrackerScreen(),
-          '/quran-search': ()    => const QuranSearchScreen(),
-        };
-
-        final builder = routes[settings.name];
-        if (builder != null) return _smoothRoute(builder());
-        return null;
-      },
-    );
-  }
-
-  /// انتقال سريع 220ms مع fade بدل الـ default 300ms
-  static PageRouteBuilder _smoothRoute(Widget page) {
-    return PageRouteBuilder(
-      pageBuilder: (_, _, _) => page,
-      transitionDuration: const Duration(milliseconds: 220),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
-      transitionsBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: CurvedAnimation(
-            parent: animation, curve: Curves.easeOut),
-        child: child,
-      ),
-    );
+  /// ‎/quran/page/50 أو ‎/quran/18
+  static WidgetBuilder? _quranRoute(String name) {
+    final parts = name.split('/');
+    if (parts.length < 3 || parts[1] != 'quran') return null;
+    final n = int.tryParse(parts.last);
+    if (n == null) return null;
+    return (_) => parts[2] == 'page'
+        ? ReaderScreen(page: n)
+        : ReaderScreen(surah: n);
   }
 }

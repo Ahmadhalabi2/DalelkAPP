@@ -22,6 +22,16 @@ class DailyPrayers {
         'العشاء': isha,
       };
 
+  /// الخمس مع الشروق، بترتيب اليوم.
+  Map<String, DateTime> get all => {
+        'الفجر': fajr,
+        'الشروق': sunrise,
+        'الظهر': dhuhr,
+        'العصر': asr,
+        'المغرب': maghrib,
+        'العشاء': isha,
+      };
+
   /// اسم الصلاة التي دخل وقتها. العشاء تمتد حتى فجر اليوم التالي.
   String currentAt(DateTime now) {
     var current = 'العشاء';
@@ -35,7 +45,8 @@ class DailyPrayers {
 class SavedLocation {
   final double lat, lng;
   final String countryCode;
-  const SavedLocation(this.lat, this.lng, this.countryCode);
+  final String city;
+  const SavedLocation(this.lat, this.lng, this.countryCode, [this.city = '']);
 }
 
 /// حساب المواقيت محلياً، فتعمل بدون إنترنت وتختلف بدقة من يوم لآخر.
@@ -43,6 +54,7 @@ class PrayerTimesService {
   static const _latKey = 'prayer_lat';
   static const _lngKey = 'prayer_lng';
   static const _countryKey = 'prayer_country_code';
+  static const _cityKey = 'prayer_city';
 
   static CalculationMethod methodFor(String countryCode) =>
       switch (countryCode.toUpperCase()) {
@@ -82,6 +94,7 @@ class PrayerTimesService {
     await prefs.setDouble(_latKey, loc.lat);
     await prefs.setDouble(_lngKey, loc.lng);
     await prefs.setString(_countryKey, loc.countryCode);
+    await prefs.setString(_cityKey, loc.city);
   }
 
   static Future<SavedLocation?> savedLocation() async {
@@ -89,7 +102,8 @@ class PrayerTimesService {
     final lat = prefs.getDouble(_latKey);
     final lng = prefs.getDouble(_lngKey);
     if (lat == null || lng == null) return null;
-    return SavedLocation(lat, lng, prefs.getString(_countryKey) ?? '');
+    return SavedLocation(lat, lng, prefs.getString(_countryKey) ?? '',
+        prefs.getString(_cityKey) ?? '');
   }
 
   /// الصلاة القادمة، من اليوم أو فجر الغد.
@@ -102,5 +116,3 @@ class PrayerTimesService {
   }
 }
 
-String formatTime24(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';

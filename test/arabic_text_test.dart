@@ -5,13 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late Map<int, List<Ayah>> pages;
+  late Quran quran;
   late List<(Ayah, FoldedText)> ayahs;
 
   setUpAll(() async {
-    pages = await QuranApi.getAllPagesAyahs();
+    quran = await QuranApi.load();
     ayahs = [
-      for (final p in pages.values)
+      for (final p in quran.pages)
         for (final a in p) (a, FoldedText(a.text)),
     ];
   });
@@ -26,7 +26,7 @@ void main() {
 
   test('المصحف كامل', () {
     expect(ayahs.length, 6236);
-    expect(pages.length, QuranApi.totalPages);
+    expect(quran.pages.length, QuranApi.totalPages);
   });
 
   test('الكتابة الإملائية تجد الرسم العثماني', () {

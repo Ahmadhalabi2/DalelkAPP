@@ -1,7 +1,7 @@
 name: dalelk
 description: تطبيق دليلك الإسلامي الشامل
 publish_to: 'none'
-version: 3.0.0+3
+version: 4.0.0+4
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
@@ -12,9 +12,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   provider: ^6.1.5
   shared_preferences: ^2.5.4
-  font_awesome_flutter: ^10.12.0
 
   # الموقع والأذونات
   geolocator: ^14.0.0
@@ -29,9 +30,6 @@ dependencies:
   # الإشعارات
   flutter_local_notifications: ^19.0.0
   timezone: ^0.10.0
-  firebase_core: ^4.0.0
-  firebase_messaging: ^16.0.0
-  firebase_analytics: ^12.0.0
 
   # تلاوة القرآن
   just_audio: ^0.10.0
@@ -46,36 +44,31 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  flutter_launcher_icons: ^0.14.0
 
-# توليد الأيقونة: dart run flutter_launcher_icons
-flutter_launcher_icons:
-  android: true
-  ios: true
-  image_path: "tool/icon/logo.png"
-  adaptive_icon_background: "#1b4332"
-  adaptive_icon_foreground: "tool/icon/logo.png"
+# الأيقونات تُولَّد بـ: python tool/icon/build.py
 
 flutter:
   uses-material-design: true
 
   assets:
-    - assets/json/
+    - assets/quran/quran.txt
+    - assets/fonts/Amiri-OFL.txt
+    - assets/fonts/AmiriQuran-OFL.txt
+    - assets/fonts/ReemKufi-OFL.txt
+    - assets/fonts/PlexArabic-OFL.txt
 
   fonts:
-    # نص المصحف: خط بيرسم كل علامات الضبط الموجودة بملف القرآن
-    - family: AmiriQuran
+    - family: ReemKufi # العناوين
       fonts:
-        - asset: assets/fonts/AmiriQuran-Regular.ttf
-    - family: Amiri
+        - asset: assets/fonts/ReemKufi.ttf
+    - family: PlexArabic # نص الواجهة
+      fonts:
+        - asset: assets/fonts/PlexArabic-Regular.ttf
+        - asset: assets/fonts/PlexArabic-SemiBold.ttf
+          weight: 600
+    - family: Amiri # الأذكار والأدعية
       fonts:
         - asset: assets/fonts/Amiri-Regular.ttf
-        - asset: assets/fonts/Amiri-Bold.ttf
-          weight: 700
-    - family: Cairo
+    - family: AmiriQuran # نص المصحف: يرسم كل علامات الضبط ورقم الآية داخل علامتها
       fonts:
-        - asset: assets/fonts/Cairo-Regular.ttf
-        - asset: assets/fonts/Cairo-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Cairo-Bold.ttf
-          weight: 700
+        - asset: assets/fonts/AmiriQuran-Regular.ttf

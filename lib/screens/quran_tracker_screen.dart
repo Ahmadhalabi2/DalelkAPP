@@ -1,12 +1,9 @@
 import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../theme/app_colors.dart';
-import '../widgets/app_top_bar.dart';
-import '../widgets/hero_background.dart';
-
+import '../services/quran_api.dart';
+import '../widgets/kit.dart';
 
 class QuranTrackerScreen extends StatefulWidget {
   const QuranTrackerScreen({super.key});
@@ -14,542 +11,138 @@ class QuranTrackerScreen extends StatefulWidget {
   State<QuranTrackerScreen> createState() => _QuranTrackerScreenState();
 }
 
-class _QuranTrackerScreenState extends State<QuranTrackerScreen>
-    with SingleTickerProviderStateMixin {
-
-  List<bool> _juzCompleted = List.filled(30, false);
-  int    _totalKhatmat = 0;
-  String _startDate    = '';
-  int    _dailyGoal    = 1;
-
-  late AnimationController _progressCtrl;
-  late Animation<double>   _progressAnim;
-  double _animatedProgress = 0;
-
-  static const _key        = 'quran_tracker';
+class _QuranTrackerScreenState extends State<QuranTrackerScreen> {
+  static const _key = 'quran_tracker';
   static const _khatmatKey = 'quran_khatmat';
-  static const _startKey   = 'quran_start_date';
-  static const _goalKey    = 'quran_daily_goal';
+  List<bool> _done = List.filled(30, false);
+  int _khatmat = 0;
 
   @override
   void initState() {
     super.initState();
-    _progressCtrl = AnimationController(vsync: this,
-        duration: const Duration(milliseconds: 800));
-    _progressAnim = CurvedAnimation(parent: _progressCtrl,
-        curve: Curves.easeOutCubic);
     _load();
   }
 
-  @override
-  void dispose() { _progressCtrl.dispose(); super.dispose(); }
-
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw   = prefs.getString(_key);
-    List<bool> loaded = List.filled(30, false);
-    if (raw != null) {
-      final l = List<bool>.from(jsonDecode(raw) as List);
-      if (l.length == 30) loaded = l;
-    }
+    final raw = prefs.getString(_key);
+    final list = raw == null ? null : List<bool>.from(jsonDecode(raw) as List);
+    if (!mounted) return;
     setState(() {
-      _juzCompleted = loaded;
-      _totalKhatmat = prefs.getInt(_khatmatKey) ?? 0;
-      _startDate    = prefs.getString(_startKey) ?? '';
-      _dailyGoal    = prefs.getInt(_goalKey) ?? 1;
+      if (list?.length == 30) _done = list!;
+      _khatmat = prefs.getInt(_khatmatKey) ?? 0;
     });
-    _animateProgress(_completedCount / 30);
   }
 
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(_juzCompleted));
-    await prefs.setInt(_khatmatKey, _totalKhatmat);
-    await prefs.setString(_startKey, _startDate);
-    await prefs.setInt(_goalKey, _dailyGoal);
+    await prefs.setString(_key, jsonEncode(_done));
+    await prefs.setInt(_khatmatKey, _khatmat);
   }
 
-  void _animateProgress(double target) {
-    _progressAnim = Tween(begin: _animatedProgress, end: target)
-        .animate(CurvedAnimation(parent: _progressCtrl,
-            curve: Curves.easeOutCubic));
-    _progressCtrl
-      ..reset()
-      ..forward();
-    _animatedProgress = target;
-  }
-
-  int    get _completedCount => _juzCompleted.where((v) => v).length;
-
-  void _toggleJuz(int idx) {
+  Future<void> _toggle(int i) async {
     HapticFeedback.selectionClick();
-    setState(() => _juzCompleted[idx] = !_juzCompleted[idx]);
-    _animateProgress(_completedCount / 30);
-    _save();
-    if (_juzCompleted.every((v) => v)) _showKhatmaDialog();
-  }
-
-  void _resetProgress() {
-    showDialog(
+    setState(() => _done = [..._done]..[i] = !_done[i]);
+    if (!_done.every((d) => d)) return _save();
+    setState(() {
+      _khatmat++;
+      _done = List.filled(30, false);
+    });
+    await _save();
+    if (!mounted) return;
+    await showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('إعادة تعيين'),
-        content: const Text('هل تريد بدء ختمة جديدة؟'),
+      builder: (ctx) => AlertDialog(
+        title: const Text('ختمة مباركة'),
+        content: Text(
+            'أتممت الأجزاء الثلاثين. مجموع ختماتك: ${ar(_khatmat)}.\nبدأنا لك ختمة جديدة.',
+            style: const TextStyle(height: 1.8)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context),
-              child: Text('إلغاء',
-                  style: TextStyle(color: Colors.grey[600]))),
-          ElevatedButton(
-            onPressed: () {
-              setState(() {
-                _juzCompleted = List.filled(30, false);
-                _startDate    = _todayStr();
-              });
-              _animateProgress(0);
-              _save();
-              Navigator.pop(context);
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: kPrimary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12))),
-            child: const Text('بدء جديد'),
-          ),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('الحمد لله')),
         ],
       ),
     );
   }
 
-  void _showKhatmaDialog() {
-    setState(() => _totalKhatmat++);
-    _save();
-    showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.all(28),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [kPrimary, kPrimaryMid],
-                begin: Alignment.topLeft, end: Alignment.bottomRight),
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [BoxShadow(color: kPrimary.withValues(alpha: 0.5),
-                blurRadius: 24)],
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('🎉', style: TextStyle(fontSize: 60)),
-            const SizedBox(height: 16),
-            const Text('مبارك! أكملت ختمة القرآن',
-                style: TextStyle(fontFamily: 'Amiri', fontSize: 22,
-                    color: Colors.white, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center),
-            const SizedBox(height: 10),
-            Text('مجموع الختمات: $_totalKhatmat',
-                style: const TextStyle(color: kAccentLight,
-                    fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () { Navigator.pop(context); _resetProgress(); },
-              style: ElevatedButton.styleFrom(backgroundColor: kAccent,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 28, vertical: 12)),
-              child: const Text('بدء ختمة جديدة'),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  String _todayStr() {
-    final n = DateTime.now();
-    return '${n.day}/${n.month}/${n.year}';
+  Future<void> _reset() async {
+    if (!await confirm(context,
+        title: 'ختمة جديدة',
+        body: 'تُمحى علامات الأجزاء الحالية ويبقى عدد ختماتك.',
+        action: 'ابدأ من جديد')) {
+      return;
+    }
+    setState(() => _done = List.filled(30, false));
+    await _save();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final size   = MediaQuery.of(context).size;
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ),
-      child: Scaffold(
-        backgroundColor:
-            isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
-        extendBodyBehindAppBar: true,
-        appBar: _buildAppBar(),
-        body: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            // ── Hero ──
-            SliverToBoxAdapter(child: _buildHero(isDark, size)),
-
-            // ── Stats row ──
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              sliver: SliverToBoxAdapter(child: _buildStatsRow(isDark)),
-            ),
-
-            // ── Daily goal ──
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              sliver: SliverToBoxAdapter(child: _buildGoalCard(isDark)),
-            ),
-
-            // ── Section label ──
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 10),
-              sliver: SliverToBoxAdapter(child: _sectionLabel('الأجزاء الثلاثون', isDark)),
-            ),
-
-            // ── Juz grid ──
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
-              sliver: SliverGrid(
-                delegate: SliverChildBuilderDelegate(
-                  (ctx, i) => _JuzTile(
-                    index:     i,
-                    done:      _juzCompleted[i],
-                    isDark:    isDark,
-                    onTap:     () => _toggleJuz(i),
-                  ),
-                  childCount: 30,
-                ),
-                gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 5,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 1.0,
+    final p = context.palette;
+    final n = _done.where((d) => d).length;
+    final next = _done.indexOf(false) + 1;
+    return Scaffold(
+      appBar: AppBar(title: const Text('متابعة الختمة'), actions: [
+        IconButton(
+            tooltip: 'ختمة جديدة',
+            onPressed: n == 0 ? null : _reset,
+            icon: const Icon(Icons.restart_alt_rounded)),
+        const SizedBox(width: 6),
+      ]),
+      body: ListView(padding: kPagePadding, children: [
+        TilePanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${ar(n)} من ${ar(30)} جزءاً',
+                style: const TextStyle(
+                    fontFamily: kDisplayFont, wordSpacing: 4, fontSize: 32, color: Colors.white)),
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+                value: n / 30,
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(4),
+                color: kSaffron,
+                backgroundColor: Colors.white24),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(
+                child: Text('ختمات سابقة: ${ar(_khatmat)}',
+                    style: const TextStyle(color: Color(0xFFCFE0E0))),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white, foregroundColor: kPetrol),
+                onPressed: () => Navigator.pushNamed(context,
+                    '/quran/page/${QuranApi.getJuzStartPage(next)}'),
+                child: Text('اقرأ الجزء ${ar(next)}'),
+              ),
+            ]),
+          ]),
+        ),
+        const SectionTitle('علّم ما قرأت'),
+        GridView.count(
+          crossAxisCount: 5,
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (var i = 0; i < 30; i++)
+              Semantics(
+                button: true,
+                checked: _done[i],
+                label: 'الجزء ${i + 1}',
+                child: InkResponse(
+                  onTap: () => _toggle(i),
+                  child: Center(
+                      child: StarNumber(i + 1, size: 58, filled: _done[i])),
                 ),
               ),
-            ),
           ],
         ),
-      ),
-    );
-  }
-
-  PreferredSizeWidget _buildAppBar() {
-    return AppTopBar(
-      title: 'تتبع الختمات',
-      showBack: true,
-      actions: [
-        TopBarButton(icon: Icons.refresh_rounded, onPressed: _resetProgress),
-      ],
-    );
-  }
-
-  Widget _buildHero(bool isDark, Size size) {
-    return Stack(children: [
-      HeroBackground(
-        height: size.height * 0.3,
-        radius: 44,
-        painter: _TrackerBgPainter(),
-      ),
-      SizedBox(
-        height: size.height * 0.3,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // progress ring
-                AnimatedBuilder(
-                  animation: _progressAnim,
-                  builder: (_, _) => Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 110, height: 110,
-                        child: Stack(alignment: Alignment.center, children: [
-                          SizedBox(
-                            width: 110, height: 110,
-                            child: CustomPaint(
-                              painter: _ProgressRingPainter(
-                                  _progressAnim.value),
-                            ),
-                          ),
-                          Column(mainAxisSize: MainAxisSize.min, children: [
-                            Text(
-                              '${(_progressAnim.value * 100).toInt()}%',
-                              style: const TextStyle(color: Colors.white,
-                                  fontSize: 26, fontWeight: FontWeight.w900,
-                                  fontFamily: 'Cairo'),
-                            ),
-                            Text('$_completedCount/30',
-                                style: const TextStyle(
-                                    color: Colors.white60, fontSize: 12)),
-                          ]),
-                        ]),
-                      ),
-                      const SizedBox(width: 24),
-                      Column(crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text('$_completedCount جزءاً مكتملاً',
-                            style: const TextStyle(color: Colors.white,
-                                fontSize: 17, fontWeight: FontWeight.w800,
-                                fontFamily: 'Cairo')),
-                        const SizedBox(height: 4),
-                        Text('الختمات: $_totalKhatmat',
-                            style: const TextStyle(color: kAccentLight,
-                                fontSize: 13, fontWeight: FontWeight.w700)),
-                        if (_startDate.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text('بدأت: $_startDate',
-                              style: const TextStyle(
-                                  color: Colors.white54, fontSize: 11)),
-                        ],
-                      ]),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ]);
-  }
-
-  Widget _buildStatsRow(bool isDark) {
-    final remaining  = 30 - _completedCount;
-    final daysNeeded = _dailyGoal > 0 ? (remaining / _dailyGoal).ceil() : 0;
-    return Row(children: [
-      _statCard('$_completedCount', 'مكتمل', Colors.green, isDark),
-      const SizedBox(width: 10),
-      _statCard('$remaining', 'متبقي', Colors.orange, isDark),
-      const SizedBox(width: 10),
-      _statCard('$daysNeeded', 'يوم متوقع', kPrimary, isDark),
-    ]);
-  }
-
-  Widget _statCard(String val, String lbl, Color c, bool isDark) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-            blurRadius: 10, offset: const Offset(0, 3))],
-        ),
-        child: Column(children: [
-          Text(val, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900,
-              color: c, fontFamily: 'Cairo')),
-          const SizedBox(height: 2),
-          Text(lbl, style: TextStyle(fontSize: 10,
-              color: isDark ? Colors.grey[500] : Colors.grey[500])),
-        ]),
-      ),
-    );
-  }
-
-  Widget _buildGoalCard(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-          blurRadius: 10, offset: const Offset(0, 3))],
-      ),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: kAccent.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(Icons.track_changes_rounded,
-              color: kAccent, size: 18),
-        ),
-        const SizedBox(width: 12),
-        Expanded(child: Text('هدفي اليومي',
-            style: TextStyle(fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white : const Color(0xFF1a1a1a)))),
-        // minus
-        GestureDetector(
-          onTap: _dailyGoal > 1
-              ? () { setState(() => _dailyGoal--); _save(); }
-              : null,
-          child: Container(
-            width: 34, height: 34,
-            decoration: BoxDecoration(
-              color: kPrimary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(Icons.remove_rounded,
-                color: _dailyGoal > 1 ? kPrimary : Colors.grey, size: 18),
-          ),
-        ),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-          decoration: BoxDecoration(
-            color: kPrimary,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text('$_dailyGoal جزء',
-              style: const TextStyle(color: Colors.white,
-                  fontWeight: FontWeight.bold, fontFamily: 'Cairo')),
-        ),
-        // plus
-        GestureDetector(
-          onTap: _dailyGoal < 5
-              ? () { setState(() => _dailyGoal++); _save(); }
-              : null,
-          child: Container(
-            width: 34, height: 34,
-            decoration: BoxDecoration(
-              color: kPrimary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(Icons.add_rounded,
-                color: _dailyGoal < 5 ? kPrimary : Colors.grey, size: 18),
-          ),
-        ),
+        const SizedBox(height: 10),
+        Text('اضغط رقم الجزء بعد قراءته.',
+            textAlign: TextAlign.center, style: TextStyle(color: p.muted)),
       ]),
     );
   }
-
-  Widget _sectionLabel(String text, bool isDark) {
-    return Row(children: [
-      Container(
-        width: 4, height: 18,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [kAccent, kAccentLight],
-            begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          ),
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ),
-      const SizedBox(width: 10),
-      Text(text, style: TextStyle(
-          fontSize: 15, fontWeight: FontWeight.w800,
-          color: isDark ? Colors.white : const Color(0xFF1a1a1a))),
-    ]);
-  }
-}
-
-// ─────────────────────────────────────────────
-//  Juz tile
-// ─────────────────────────────────────────────
-class _JuzTile extends StatelessWidget {
-  final int idx;
-  final bool done;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  const _JuzTile({required int index, required this.done,
-      required this.isDark, required this.onTap})
-      : idx = index;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        decoration: BoxDecoration(
-          gradient: done
-              ? const LinearGradient(
-                  colors: [kPrimary, kPrimaryMid],
-                  begin: Alignment.topLeft, end: Alignment.bottomRight)
-              : null,
-          color: done ? null
-              : (isDark ? const Color(0xFF1A1A1A) : Colors.white),
-          borderRadius: BorderRadius.circular(16),
-          border: done ? null : Border.all(
-            color: isDark ? Colors.grey[800]! : Colors.grey[200]!,
-            width: 1),
-          boxShadow: done ? [BoxShadow(
-            color: kPrimary.withValues(alpha: 0.3),
-            blurRadius: 8, offset: const Offset(0, 3))] : null,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            done
-                ? const Icon(Icons.check_rounded, color: kAccentLight, size: 18)
-                : Text('${idx + 1}',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800,
-                        fontFamily: 'Cairo',
-                        color: isDark ? Colors.grey[400] : Colors.grey[600])),
-            const SizedBox(height: 2),
-            Text(done ? '${idx + 1}' : 'ج',
-                style: TextStyle(fontSize: 9,
-                    color: done ? Colors.white60
-                        : (isDark ? Colors.grey[600] : Colors.grey[400]))),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ═════════════════════════════════════════════
-//  Painters
-// ═════════════════════════════════════════════
-class _ProgressRingPainter extends CustomPainter {
-  final double progress;
-  _ProgressRingPainter(this.progress);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final r      = size.width / 2 - 7;
-
-    canvas.drawCircle(center, r,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.12)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 8);
-
-    if (progress <= 0) return;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: r),
-      -pi / 2, 2 * pi * progress, false,
-      Paint()
-        ..shader = SweepGradient(
-          startAngle: -pi / 2,
-          endAngle: -pi / 2 + 2 * pi * progress,
-          colors: const [kAccent, kAccentLight, kAccent],
-        ).createShader(Rect.fromCircle(center: center, radius: r))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 8
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-  @override
-  bool shouldRepaint(_ProgressRingPainter old) => old.progress != progress;
-}
-
-class _TrackerBgPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.025)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (int i = 1; i <= 5; i++) {
-      canvas.drawCircle(Offset(0, 0), i * 65.0, p);
-    }
-    for (int i = 1; i <= 4; i++) {
-      canvas.drawCircle(
-          Offset(size.width, size.height), i * 70.0, p);
-    }
-  }
-  @override
-  bool shouldRepaint(covariant CustomPainter _) => false;
 }

@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:permission_handler/permission_handler.dart';
-import '../services/theme_service.dart';
+import '../services/hijri_service.dart';
 import '../services/notification_service.dart';
-import '../widgets/app_drawer.dart';
-import '../widgets/bottom_nav_bar.dart';
-import '../theme/app_colors.dart';
-import '../widgets/app_top_bar.dart';
-
+import '../services/prayer_state.dart';
+import '../services/theme_service.dart';
+import '../widgets/kit.dart';
+import 'city_picker.dart';
+import 'reader_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -16,615 +16,283 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
-
-  // ─── حجم الخط ───
-  double _fontSize = 20.0;
-
-  // ─── أذكار الصباح ───
-  bool      _morningEnabled = true;
-  TimeOfDay _morningTime    = const TimeOfDay(hour: 6,  minute: 0);
-
-  // ─── أذكار المساء ───
-  bool      _eveningEnabled = true;
-  TimeOfDay _eveningTime    = const TimeOfDay(hour: 18, minute: 0);
-
-  // ─── أذكار النوم ───
-  bool      _sleepEnabled   = true;
-  TimeOfDay _sleepTime      = const TimeOfDay(hour: 22, minute: 0);
-
-  // ─── تذكير الجمعة ───
-  bool      _fridayEnabled  = true;
-  TimeOfDay _fridayTime     = const TimeOfDay(hour: 8,  minute: 0);
-
-  // ─── offset الصلاة ───
-  int _prayerOffset = 0;
-
-  // ─── أذونات ───
-  bool _notifGranted   = false;
-  bool _alarmGranted   = false;
-  bool _batteryGranted = false;
-  bool _permLoading    = false;
-
-  // ─── مفاتيح SharedPreferences ───
-  static const _fontKey          = 'quran_font_size';
-  static const _morningOnKey     = 'notif_morning';
-  static const _morningHourKey   = 'notif_morning_hour';
-  static const _morningMinKey    = 'notif_morning_min';
-  static const _eveningOnKey     = 'notif_evening';
-  static const _eveningHourKey   = 'notif_evening_hour';
-  static const _eveningMinKey    = 'notif_evening_min';
-  static const _sleepOnKey       = 'notif_sleep';
-  static const _sleepHourKey     = 'notif_sleep_hour';
-  static const _sleepMinKey      = 'notif_sleep_min';
-  static const _fridayOnKey      = 'notif_friday';
-  static const _fridayHourKey    = 'notif_friday_hour';
-  static const _fridayMinKey     = 'notif_friday_min';
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
+  /// (المفتاح، العنوان، الساعة الافتراضية)
+  static const _reminders = [
+    ('morning', 'أذكار الصباح', 6),
+    ('evening', 'أذكار المساء', 18),
+    ('sleep', 'أذكار النوم', 22),
+    ('friday', 'سورة الكهف يوم الجمعة', 8),
+  ];
+  SharedPreferences? _prefs;
+  Map<String, bool> _permissions = const {};
+  int _pending = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
-  // ─────────────────────────────────────────────
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// بعد العودة من إعدادات النظام.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final perms = await NotificationService.getPermissionsStatus();
-    if (!mounted) return;
-    setState(() {
-      _fontSize = prefs.getDouble(_fontKey) ?? 20.0;
-
-      _morningEnabled = prefs.getBool(_morningOnKey) ?? true;
-      _morningTime    = TimeOfDay(
-        hour:   prefs.getInt(_morningHourKey) ?? 6,
-        minute: prefs.getInt(_morningMinKey)  ?? 0,
-      );
-
-      _eveningEnabled = prefs.getBool(_eveningOnKey) ?? true;
-      _eveningTime    = TimeOfDay(
-        hour:   prefs.getInt(_eveningHourKey) ?? 18,
-        minute: prefs.getInt(_eveningMinKey)  ?? 0,
-      );
-
-      _sleepEnabled = prefs.getBool(_sleepOnKey) ?? true;
-      _sleepTime    = TimeOfDay(
-        hour:   prefs.getInt(_sleepHourKey) ?? 22,
-        minute: prefs.getInt(_sleepMinKey)  ?? 0,
-      );
-
-      _fridayEnabled = prefs.getBool(_fridayOnKey) ?? true;
-      _fridayTime    = TimeOfDay(
-        hour:   prefs.getInt(_fridayHourKey) ?? 8,
-        minute: prefs.getInt(_fridayMinKey)  ?? 0,
-      );
-
-      _prayerOffset  = prefs.getInt('prayer_notification_offset') ?? 0;
-
-      _notifGranted   = perms['notification'] ?? false;
-      _alarmGranted   = perms['exactAlarm']   ?? false;
-      _batteryGranted = perms['battery']      ?? false;
-    });
-  }
-
-  Future<void> _refreshPermissions() async {
-    final perms = await NotificationService.getPermissionsStatus();
-    if (!mounted) return;
-    setState(() {
-      _notifGranted   = perms['notification'] ?? false;
-      _alarmGranted   = perms['exactAlarm']   ?? false;
-      _batteryGranted = perms['battery']      ?? false;
-    });
-  }
-
-  // ─── حفظ الكل وإعادة الجدولة ───
-  Future<void> _saveAll() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    // حفظ حالة الأذكار والأوقات
-    await prefs.setBool(_morningOnKey,   _morningEnabled);
-    await prefs.setInt (_morningHourKey, _morningTime.hour);
-    await prefs.setInt (_morningMinKey,  _morningTime.minute);
-
-    await prefs.setBool(_eveningOnKey,   _eveningEnabled);
-    await prefs.setInt (_eveningHourKey, _eveningTime.hour);
-    await prefs.setInt (_eveningMinKey,  _eveningTime.minute);
-
-    await prefs.setBool(_sleepOnKey,   _sleepEnabled);
-    await prefs.setInt (_sleepHourKey, _sleepTime.hour);
-    await prefs.setInt (_sleepMinKey,  _sleepTime.minute);
-
-    await prefs.setBool(_fridayOnKey,   _fridayEnabled);
-    await prefs.setInt (_fridayHourKey, _fridayTime.hour);
-    await prefs.setInt (_fridayMinKey,  _fridayTime.minute);
-
-    var ok = true;
+    if (mounted) setState(() => _prefs = prefs);
     try {
-      await NotificationService.scheduleAzkar();
+      final permissions = await NotificationService.getPermissionsStatus();
+      final pending = await NotificationService.pendingCount();
+      if (!mounted) return;
+      setState(() {
+        _permissions = permissions;
+        _pending = pending;
+      });
     } catch (e) {
-      ok = false;
+      debugPrint('Notification status failed: $e');
+    }
+  }
+
+  Future<void> _apply(Future<void> Function() schedule) async {
+    setState(() {});
+    try {
+      await schedule();
+    } catch (e) {
       debugPrint('Schedule failed: $e');
+      if (mounted) showMessage(context, 'حُفظ الإعداد، لكن تعذّرت جدولة التنبيه');
     }
+    await _load();
+  }
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Row(children: [
-          Icon(ok ? Icons.check_circle : Icons.error_outline,
-              color: Colors.white, size: 18),
-          const SizedBox(width: 8),
-          Expanded(child: Text(ok
-              ? 'تم حفظ الإعدادات وجدولة الإشعارات ✓'
-              : 'حُفظت الإعدادات لكن تعذّرت جدولة الإشعارات')),
-        ]),
-        backgroundColor: ok ? kPrimary : Colors.red[700],
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(16),
-      ));
+  Future<void> _setBool(String key, bool v, Future<void> Function() schedule) async {
+    await _prefs!.setBool(key, v);
+    await _apply(schedule);
+  }
+
+  Future<void> _pickTime(String key, int hour, int minute) async {
+    final t = await showTimePicker(
+        context: context, initialTime: TimeOfDay(hour: hour, minute: minute));
+    if (t == null) return;
+    await _prefs!.setInt('notif_${key}_hour', t.hour);
+    await _prefs!.setInt('notif_${key}_min', t.minute);
+    await _apply(NotificationService.scheduleAzkar);
+  }
+
+  Future<void> _enable() async {
+    await NotificationService.requestPermissions();
+    final s = await NotificationService.getPermissionsStatus();
+    if (!s['notification']!) await openAppSettings();
+    await _apply(() async {
+      await NotificationService.scheduleAzkar();
+      await NotificationService.schedulePrayers();
+    });
+  }
+
+  Future<void> _test() async {
+    try {
+      await NotificationService.scheduleTest();
+      if (mounted) {
+        showMessage(context, 'سيصلك تنبيه بعد ١٠ ثوانٍ. أغلق الشاشة وانتظره.');
+      }
+    } catch (e) {
+      debugPrint('Test failed: $e');
+      if (mounted) showMessage(context, 'تعذّر إرسال التنبيه التجريبي');
     }
   }
 
-  Future<void> _savePrayerOffset(int minutes) async {
-    await NotificationService.saveOffset(minutes);
-    setState(() => _prayerOffset = minutes);
-    await NotificationService.schedulePrayers();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(minutes == 0
-            ? 'سيتم التنبيه عند وقت الأذان'
-            : 'سيتم التنبيه قبل الصلاة بـ $minutes دقيقة'),
-        backgroundColor: kPrimary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(16),
-      ));
-    }
-  }
-
-  // ─── Time Picker ───
-  Future<void> _pickTime({
-    required TimeOfDay initial,
-    required ValueChanged<TimeOfDay> onPicked,
-  }) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: initial,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
-        child: child!,
-      ),
-    );
-    if (picked != null) onPicked(picked);
-  }
-
-  // ─── أذونات ───
-  Future<void> _requestPermissions() async {
-    setState(() => _permLoading = true);
-    await Permission.notification.request();
-    await Permission.scheduleExactAlarm.request();
-    final alarm = await Permission.scheduleExactAlarm.status;
-    final notif = await Permission.notification.status;
-    if (!alarm.isGranted || !notif.isGranted) await openAppSettings();
-    await _refreshPermissions();
-    setState(() => _permLoading = false);
-  }
-
-  Future<void> _openBatterySettings() async {
-    await Permission.ignoreBatteryOptimizations.request();
-    await _refreshPermissions();
-  }
-
-  Future<void> _openNotifSettings() async {
-    await openAppSettings();
-    await _refreshPermissions();
-  }
-
-  // ─────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    final isDark       = Theme.of(context).brightness == Brightness.dark;
-    final themeService = context.watch<ThemeService>();
-
+    final prefs = _prefs;
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
-      appBar: const AppTopBar(title: 'الإعدادات', backgroundColor: kPrimary),
-      drawer: const AppDrawer(),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-
-          // ── أذونات ──
-          _buildPermsDiag(isDark),
-          const SizedBox(height: 16),
-
-          // ── مظهر ──
-          _sectionTitle('المظهر', Icons.palette_outlined, isDark),
-          _card(isDark: isDark, child: SwitchListTile(
-            title: const Text('الوضع الليلي',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(isDark ? 'مفعّل' : 'معطّل',
-                style: const TextStyle(fontSize: 12)),
-            secondary: Icon(isDark ? Icons.dark_mode : Icons.light_mode,
-                color: kAccent),
-            value: themeService.isDark,
-            activeThumbColor: kPrimary,
-            onChanged: (_) => themeService.toggle(),
-          )),
-          const SizedBox(height: 16),
-
-          // ── خط القرآن ──
-          _sectionTitle('القرآن الكريم', Icons.menu_book_outlined, isDark),
-          _card(isDark: isDark, child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Text('حجم خط القرآن',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(color: kPrimary,
-                      borderRadius: BorderRadius.circular(10)),
-                  child: Text('${_fontSize.toInt()}',
-                      style: const TextStyle(color: Colors.white,
-                          fontWeight: FontWeight.bold)),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1a1a1a) : const Color(0xFFFFFDF5),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: kAccent.withValues(alpha: 0.3)),
-                ),
-                child: Text('بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
-                    style: TextStyle(fontFamily: 'AmiriQuran', fontSize: _fontSize,
-                        color: isDark ? Colors.white : const Color(0xFF1a1a2e)),
-                    textAlign: TextAlign.center,
-                    textDirection: TextDirection.rtl),
-              ),
-              Slider(
-                value: _fontSize, min: 14, max: 32, divisions: 9,
-                activeColor: kPrimary,
-                label: _fontSize.toInt().toString(),
-                onChanged: (v) {
-                  setState(() => _fontSize = v);
-                  SharedPreferences.getInstance()
-                      .then((p) => p.setDouble(_fontKey, v));
-                },
-              ),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text('صغير', style: TextStyle(fontSize: 11,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600])),
-                Text('كبير',  style: TextStyle(fontSize: 11,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600])),
-              ]),
-            ]),
-          )),
-          const SizedBox(height: 16),
-
-          // ── إشعارات الأذكار ──
-          _sectionTitle('إشعارات الأذكار', Icons.notifications_outlined, isDark),
-          _card(isDark: isDark, child: Column(children: [
-            _notifTimeTile(
-              icon:     Icons.wb_sunny_outlined,
-              title:    'أذكار الصباح',
-              enabled:  _morningEnabled,
-              time:     _morningTime,
-              isDark:   isDark,
-              onToggle: (v) => setState(() => _morningEnabled = v),
-              onTimeTap: () => _pickTime(
-                initial: _morningTime,
-                onPicked: (t) => setState(() => _morningTime = t),
-              ),
-            ),
-            _divider(isDark),
-            _notifTimeTile(
-              icon:     Icons.nightlight_outlined,
-              title:    'أذكار المساء',
-              enabled:  _eveningEnabled,
-              time:     _eveningTime,
-              isDark:   isDark,
-              onToggle: (v) => setState(() => _eveningEnabled = v),
-              onTimeTap: () => _pickTime(
-                initial: _eveningTime,
-                onPicked: (t) => setState(() => _eveningTime = t),
-              ),
-            ),
-            _divider(isDark),
-            _notifTimeTile(
-              icon:     Icons.bedtime_outlined,
-              title:    'أذكار النوم',
-              enabled:  _sleepEnabled,
-              time:     _sleepTime,
-              isDark:   isDark,
-              onToggle: (v) => setState(() => _sleepEnabled = v),
-              onTimeTap: () => _pickTime(
-                initial: _sleepTime,
-                onPicked: (t) => setState(() => _sleepTime = t),
-              ),
-            ),
-            _divider(isDark),
-            _notifTimeTile(
-              icon:     Icons.star_outline_rounded,
-              title:    'تذكير الجمعة',
-              enabled:  _fridayEnabled,
-              time:     _fridayTime,
-              isDark:   isDark,
-              onToggle: (v) => setState(() => _fridayEnabled = v),
-              onTimeTap: () => _pickTime(
-                initial: _fridayTime,
-                onPicked: (t) => setState(() => _fridayTime = t),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ElevatedButton.icon(
-                onPressed: _saveAll,
-                icon: const Icon(Icons.save_outlined, size: 18),
-                label: const Text('حفظ وتطبيق'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: kPrimary,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 44),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ])),
-          const SizedBox(height: 16),
-
-          // ── إشعارات الصلاة ──
-          _sectionTitle('إشعارات الصلاة', Icons.access_time_outlined, isDark),
-          _card(isDark: isDark, child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('التنبيه قبل الصلاة بـ',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8, runSpacing: 8,
-                children: [0, 5, 10, 15, 20, 30].map((min) {
-                  final isActive = _prayerOffset == min;
-                  return GestureDetector(
-                    onTap: () => _savePrayerOffset(min),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 18, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: isActive
-                            ? kPrimary
-                            : isDark ? Colors.grey[800] : Colors.grey[200],
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        min == 0 ? 'عند الأذان' : '$min دقيقة',
-                        style: TextStyle(
-                          color: isActive
-                              ? Colors.white
-                              : isDark ? Colors.grey[300] : Colors.black87,
-                          fontSize: 13,
-                          fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ]),
-          )),
-          const SizedBox(height: 30),
-        ],
-      ),
-      bottomNavigationBar: const BottomNavBar(currentIndex: -1),
+      appBar: AppBar(title: const Text('الإعدادات')),
+      body: prefs == null
+          ? const SizedBox.shrink()
+          : ListView(padding: kPagePadding, children: _items(context, prefs)),
     );
   }
 
-  // ─────────────────────────────────────────────
-  // Widgets مساعدة
-  // ─────────────────────────────────────────────
+  List<Widget> _items(BuildContext context, SharedPreferences prefs) {
+    final p = context.palette;
+    final prayer = context.watch<PrayerState>();
+    final theme = context.watch<ThemeService>();
+    final granted = _permissions['notification'] ?? true;
+    final exact = _permissions['exactAlarm'] ?? true;
+    final battery = _permissions['battery'] ?? true;
+    final offset = prefs.getInt('prayer_notification_offset') ?? 0;
+    final next = prayer.next;
 
-  /// صف إشعار مع مفتاح تفعيل + زر الوقت
-  Widget _notifTimeTile({
-    required IconData    icon,
-    required String      title,
-    required bool        enabled,
-    required TimeOfDay   time,
-    required bool        isDark,
-    required ValueChanged<bool> onToggle,
-    required VoidCallback onTimeTap,
-  }) {
-    final timeStr = _fmtTime(time);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(children: [
-        Icon(icon, color: kAccent, size: 22),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title,
-                style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    color: isDark ? Colors.white : Colors.black87)),
-            const SizedBox(height: 2),
-            // زر اختيار الوقت
-            GestureDetector(
-              onTap: enabled ? onTimeTap : null,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: enabled
-                      ? kPrimary.withValues(alpha: isDark ? 0.3 : 0.08)
-                      : Colors.grey.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: enabled
-                        ? kPrimary.withValues(alpha: 0.3)
-                        : Colors.grey.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.access_time_rounded,
-                      size: 13,
-                      color: enabled ? kPrimary : Colors.grey),
-                  const SizedBox(width: 5),
-                  Text(timeStr,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: enabled ? kPrimary : Colors.grey)),
-                  if (enabled) ...[
-                    const SizedBox(width: 4),
-                    Icon(Icons.edit_rounded,
-                        size: 11, color: kPrimary.withValues(alpha: 0.6)),
-                  ],
-                ]),
-              ),
-            ),
-          ]),
-        ),
-        Switch(
-          value: enabled,
-          activeThumbColor: kPrimary,
-          onChanged: onToggle,
-        ),
-      ]),
-    );
-  }
-
-  String _fmtTime(TimeOfDay t) {
-    final h  = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
-    final m  = t.minute.toString().padLeft(2, '0');
-    final pm = t.period == DayPeriod.am ? 'ص' : 'م';
-    return '$h:$m $pm';
-  }
-
-  Widget _buildPermsDiag(bool isDark) {
-    final allGood = _notifGranted && _alarmGranted;
-    return _card(
-      isDark: isDark,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(
-              allGood ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
-              color: allGood ? Colors.green : Colors.orange,
-              size: 22,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              allGood ? 'الإشعارات جاهزة ✓' : 'تحقق من الأذونات',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                  color: allGood ? Colors.green : Colors.orange),
-            ),
-            const Spacer(),
-            if (_permLoading)
-              const SizedBox(width: 18, height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: kPrimary))
-            else
-              GestureDetector(
-                onTap: _refreshPermissions,
-                child: const Icon(Icons.refresh_rounded, size: 20, color: kPrimary),
-              ),
-          ]),
-          const SizedBox(height: 12),
-          _permRow('إشعارات التطبيق', 'مطلوب لاستقبال أي إشعار',
-              _notifGranted, _openNotifSettings, false, isDark),
-          const SizedBox(height: 8),
-          _permRow('التنبيهات الدقيقة', 'مطلوب لإشعارات الصلاة في الوقت الصحيح',
-              _alarmGranted, _requestPermissions, false, isDark),
-          const SizedBox(height: 8),
-          _permRow('إعفاء من توفير البطارية',
-              'مُنصح به — يمنع الجهاز من إيقاف الإشعارات',
-              _batteryGranted, _openBatterySettings, true, isDark),
-          if (!allGood) ...[
-            const SizedBox(height: 12),
-            const Text(
-              '⚠️  اضغط "تفعيل" بجانب "التنبيهات الدقيقة" ثم أعِد فتح التطبيق.',
-              style: TextStyle(fontSize: 12, color: Colors.orange, height: 1.6),
-            ),
-          ],
-        ]),
-      ),
-    );
-  }
-
-  Widget _permRow(String label, String desc, bool granted,
-      VoidCallback onFix, bool optional, bool isDark) {
-    final c = granted ? Colors.green : optional ? Colors.grey : Colors.red;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: granted
-            ? Colors.green.withValues(alpha: 0.06)
-            : optional ? Colors.grey.withValues(alpha: 0.06) : Colors.red.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.withValues(alpha: 0.25)),
-      ),
-      child: Row(children: [
-        Icon(granted ? Icons.check_circle_outline : Icons.radio_button_unchecked,
-            color: c, size: 20),
-        const SizedBox(width: 10),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13,
-              color: isDark ? Colors.white : Colors.black87)),
-          Text(desc,  style: TextStyle(fontSize: 11,
-              color: isDark ? Colors.grey[400] : Colors.grey[600])),
-        ])),
+    return [
+      const SectionTitle('التنبيهات'),
+      TileGroup(children: [
         if (!granted)
-          GestureDetector(
-            onTap: onFix,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                  color: optional ? Colors.grey : kPrimary,
-                  borderRadius: BorderRadius.circular(10)),
-              child: const Text('تفعيل',
-                  style: TextStyle(color: Colors.white,
-                      fontSize: 12, fontWeight: FontWeight.bold)),
-            ),
+          RowTile(
+              icon: Icons.notifications_off_outlined,
+              title: 'التنبيهات مغلقة',
+              subtitle: 'لن يصلك وقت الصلاة. اضغط لتفعيلها.',
+              onTap: _enable)
+        else
+          RowTile(
+            icon: Icons.notifications_active_outlined,
+            title: next == null
+                ? 'حدّد مدينتك لتبدأ تنبيهات الصلاة'
+                : 'التالي: ${next.key} ${formatTime(next.value)}',
+            subtitle: _pending == 0
+                ? 'لا شيء مجدول بعد'
+                : 'مجدول على جهازك الآن: ${countNoun(_pending, 'تنبيه', 'تنبيهان', 'تنبيهات', 'تنبيهاً')}',
+            onTap: next == null ? () => pickCity(context) : null,
           ),
+        if (granted && !exact)
+          RowTile(
+              icon: Icons.alarm_off_outlined,
+              title: 'التوقيت الدقيق غير مسموح',
+              subtitle: 'قد يتأخر التنبيه دقائق. اضغط للسماح به.',
+              onTap: _enable),
+        if (granted && !battery)
+          RowTile(
+              icon: Icons.battery_alert_outlined,
+              title: 'توفير البطارية قد يؤخّر التنبيهات',
+              subtitle: 'مهم على شاومي وهواوي وأوبو. اضغط لاستثناء دليلك.',
+              onTap: () async {
+                await Permission.ignoreBatteryOptimizations.request();
+                await _load();
+              }),
+        RowTile(
+            icon: Icons.send_outlined,
+            title: 'جرّب تنبيهاً الآن',
+            subtitle: 'يصلك بعد عشر ثوانٍ',
+            onTap: _test),
       ]),
-    );
+      const SectionTitle('الصلاة'),
+      TileGroup(children: [
+        RowTile(
+            icon: Icons.place_outlined,
+            title: 'المدينة',
+            subtitle: prayer.location == null
+                ? 'غير محددة'
+                : prayer.location!.city.isEmpty
+                    ? 'موقعي الحالي'
+                    : prayer.location!.city,
+            onTap: () async {
+              await pickCity(context);
+              await _load();
+            }),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('موعد التنبيه', style: TextStyle(fontSize: 15.5, color: p.ink)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, children: [
+              for (final m in const [0, 5, 10, 15, 30])
+                ChoiceChip(
+                  label: Text(m == 0 ? 'عند الأذان' : 'قبل ${ar(m)} د'),
+                  showCheckmark: false,
+                  selected: offset == m,
+                  onSelected: (_) async {
+                    await NotificationService.saveOffset(m);
+                    await _apply(NotificationService.schedulePrayers);
+                  },
+                ),
+            ]),
+          ]),
+        ),
+        SwitchListTile(
+          title: const Text('السحور في رمضان'),
+          subtitle: Text('قبل الفجر بـ${ar(45)} دقيقة',
+              style: TextStyle(fontSize: 13, color: p.muted)),
+          value: prefs.getBool(NotificationService.suhoorKey) ?? true,
+          onChanged: (v) => _setBool(NotificationService.suhoorKey, v,
+              NotificationService.schedulePrayers),
+        ),
+        SwitchListTile(
+          title: const Text('ليالي الوتر والعيد'),
+          value: prefs.getBool(NotificationService.seasonKey) ?? true,
+          onChanged: (v) => _setBool(NotificationService.seasonKey, v,
+              NotificationService.schedulePrayers),
+        ),
+      ]),
+      const SectionTitle('الأذكار'),
+      TileGroup(children: [
+        for (final (key, title, defaultHour) in _reminders)
+          () {
+            final on = prefs.getBool('notif_$key') ?? true;
+            final h = prefs.getInt('notif_${key}_hour') ?? defaultHour;
+            final m = prefs.getInt('notif_${key}_min') ?? 0;
+            return ListTile(
+              title: Text(title, style: const TextStyle(fontSize: 15.5)),
+              subtitle: Text(formatHm(h, m),
+                  style: TextStyle(color: on ? p.primary : p.muted)),
+              onTap: on ? () => _pickTime(key, h, m) : null,
+              trailing: Switch(
+                  value: on,
+                  onChanged: (v) => _setBool(
+                      'notif_$key', v, NotificationService.scheduleAzkar)),
+            );
+          }(),
+      ]),
+      const SectionTitle('المظهر'),
+      SegmentedButton<ThemeMode>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: ThemeMode.system, label: Text('تلقائي')),
+          ButtonSegment(value: ThemeMode.light, label: Text('نهاري')),
+          ButtonSegment(value: ThemeMode.dark, label: Text('ليلي')),
+        ],
+        selected: {theme.themeMode},
+        onSelectionChanged: (s) => theme.setMode(s.first),
+      ),
+      const SizedBox(height: 12),
+      TileGroup(children: [
+        RowTile(
+            icon: Icons.text_fields_rounded,
+            title: 'خط المصحف ولون صفحته',
+            onTap: () => showModalBottomSheet<void>(
+                context: context, builder: (_) => const ReaderOptions())),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 6, 6),
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('التاريخ الهجري', style: TextStyle(fontSize: 15.5)),
+                    Text('${HijriService.of(prayer.now)}',
+                        style: TextStyle(fontSize: 13, color: p.muted)),
+                  ]),
+            ),
+            IconButton(
+                tooltip: 'يوم أقل',
+                onPressed: HijriService.offset <= -2 ? null : () => _shiftHijri(-1),
+                icon: const Icon(Icons.remove_rounded)),
+            Text(
+                HijriService.offset == 0
+                    ? ar(0)
+                    : '${HijriService.offset > 0 ? '+' : '−'}${ar(HijriService.offset.abs())}',
+                textDirection: TextDirection.ltr),
+            IconButton(
+                tooltip: 'يوم أكثر',
+                onPressed: HijriService.offset >= 2 ? null : () => _shiftHijri(1),
+                icon: const Icon(Icons.add_rounded)),
+          ]),
+        ),
+      ]),
+    ];
   }
 
-  Widget _sectionTitle(String title, IconData icon, bool isDark) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(children: [
-          Icon(icon, size: 18, color: kAccent),
-          const SizedBox(width: 8),
-          Text(title, style: TextStyle(
-              fontSize: 14, fontWeight: FontWeight.w700,
-              color: isDark ? Colors.grey[400] : Colors.grey[600],
-              letterSpacing: 0.5)),
-        ]),
-      );
-
-  Widget _card({required Widget child, required bool isDark}) =>
-      Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.055),
-              blurRadius: 12, offset: const Offset(0, 3))],
-        ),
-        child: child,
-      );
-
-  Widget _divider(bool isDark) => Divider(
-      height: 1,
-      color: isDark ? Colors.grey[700] : Colors.grey[200],
-      indent: 16, endIndent: 16);
+  Future<void> _shiftHijri(int by) async {
+    final prayer = context.read<PrayerState>();
+    await HijriService.setOffset(HijriService.offset + by);
+    prayer.refresh();
+    await _apply(NotificationService.schedulePrayers); // تنبيهات رمضان تتبع التاريخ
+  }
 }
