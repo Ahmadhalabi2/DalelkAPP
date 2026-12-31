@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:hijri/hijri_calendar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
+import '../widgets/hero_background.dart';
+import '../utils/arabic_text.dart';
 
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 class _IslamicEvent {
   final String   name;
@@ -114,7 +114,7 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
         extendBodyBehindAppBar: true,
         drawer: const AppDrawer(),
         bottomNavigationBar: const BottomNavBar(currentIndex: -1),
-        appBar: _buildAppBar(isDark),
+        appBar: _buildAppBar(),
         body: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
@@ -151,51 +151,21 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: Builder(builder: (ctx) => IconButton(
-        icon: Container(width: 36, height: 36,
-            decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(10)),
-            child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19)),
-        onPressed: () => Scaffold.of(ctx).openDrawer(),
-      )),
-      title: const Text('المناسبات الإسلامية',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-              fontWeight: FontWeight.bold, color: Colors.white,
-              shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar() {
+    return AppTopBar(
+      title: 'المناسبات الإسلامية',
     );
   }
 
   Widget _buildHero(bool isDark, Size size) {
-    final months = ['محرم','صفر','ربيع الأول','ربيع الثاني',
-        'جمادى الأولى','جمادى الثانية','رجب','شعبان',
-        'رمضان','شوال','ذو القعدة','ذو الحجة'];
+    const months = kHijriMonths;
     final now = DateTime.now();
 
     return Stack(children: [
-      ClipRRect(
-        borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(44),
-          bottomRight: Radius.circular(44),
-        ),
-        child: Container(
-          width: double.infinity,
-          height: size.height * 0.3,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: isDark
-                  ? [const Color(0xFF0a2218), _kPrimary]
-                  : [_kPrimary, _kPrimaryMid],
-              begin: Alignment.topLeft, end: Alignment.bottomRight,
-            ),
-          ),
-          child: CustomPaint(painter: _CalendarBgPainter()),
-        ),
+      HeroBackground(
+        height: size.height * 0.3,
+        radius: 44,
+        painter: _CalendarBgPainter(),
       ),
       SizedBox(
         height: size.height * 0.3,
@@ -208,20 +178,20 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.1),
+                  color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
-                      color: _kAccent.withOpacity(0.3), width: 1),
+                      color: kAccent.withValues(alpha: 0.3), width: 1),
                 ),
                 child: Row(children: [
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: _kAccent.withOpacity(0.2),
+                      color: kAccent.withValues(alpha: 0.2),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.calendar_today_rounded,
-                        color: _kAccentL, size: 22),
+                        color: kAccentLight, size: 22),
                   ),
                   const SizedBox(width: 14),
                   Column(crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,18 +223,18 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: e.event.color.withOpacity(isDark ? 0.12 : 0.07),
+        color: e.event.color.withValues(alpha: isDark ? 0.12 : 0.07),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: e.event.color.withOpacity(0.3), width: 1.5),
+        border: Border.all(color: e.event.color.withValues(alpha: 0.3), width: 1.5),
         boxShadow: [BoxShadow(
-          color: e.event.color.withOpacity(0.12),
+          color: e.event.color.withValues(alpha: 0.12),
           blurRadius: 16, offset: const Offset(0, 5))],
       ),
       child: Row(children: [
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: e.event.color.withOpacity(0.15),
+            color: e.event.color.withValues(alpha: 0.15),
             shape: BoxShape.circle,
           ),
           child: Icon(e.event.icon, color: e.event.color, size: 24),
@@ -275,7 +245,7 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: e.event.color.withOpacity(0.1),
+              color: e.event.color.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Text('المناسبة القادمة',
@@ -326,14 +296,14 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
         color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [BoxShadow(
-          color: Colors.black.withOpacity(isDark ? 0.15 : 0.04),
+          color: Colors.black.withValues(alpha: isDark ? 0.15 : 0.04),
           blurRadius: 10, offset: const Offset(0, 3))],
       ),
       child: Row(children: [
         Container(
           width: 46, height: 46,
           decoration: BoxDecoration(
-            color: e.event.color.withOpacity(0.12),
+            color: e.event.color.withValues(alpha: 0.12),
             shape: BoxShape.circle,
           ),
           child: Icon(e.event.icon, color: e.event.color, size: 20),
@@ -355,7 +325,7 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: isSoon
-                ? e.event.color.withOpacity(0.15)
+                ? e.event.color.withValues(alpha: 0.15)
                 : (isDark ? Colors.grey[800] : Colors.grey[100]),
             borderRadius: BorderRadius.circular(12),
           ),
@@ -375,7 +345,7 @@ class _IslamicCalendarScreenState extends State<IslamicCalendarScreen> {
       Container(width: 4, height: 18,
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-                colors: [_kAccent, _kAccentL],
+                colors: [kAccent, kAccentLight],
                 begin: Alignment.topCenter, end: Alignment.bottomCenter),
             borderRadius: BorderRadius.circular(4),
           )),
@@ -390,7 +360,7 @@ class _CalendarBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 6; i++) {

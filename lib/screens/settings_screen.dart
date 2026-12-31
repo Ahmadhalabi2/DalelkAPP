@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -7,9 +6,9 @@ import '../services/theme_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
 
-const _kPrimary = Color(0xFF1b4332);
-const _kAccent  = Color(0xFFC5A059);
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -72,6 +71,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final perms = await NotificationService.getPermissionsStatus();
+    if (!mounted) return;
     setState(() {
       _fontSize = prefs.getDouble(_fontKey) ?? 20.0;
 
@@ -138,55 +138,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await prefs.setInt (_fridayHourKey, _fridayTime.hour);
     await prefs.setInt (_fridayMinKey,  _fridayTime.minute);
 
-    // إلغاء IDs الأذكار الحالية
-    await NotificationService.cancelNotification(1001);
-    await NotificationService.cancelNotification(1002);
-    await NotificationService.cancelNotification(1003);
-    await NotificationService.cancelNotification(2001);
-
-    // جدولة الأذكار بالأوقات الجديدة
-    if (_morningEnabled) {
-      await NotificationService.scheduleDailyCustom(
-        id: 1001,
-        title: '🌅 أذكار الصباح',
-        body: 'حان وقت أذكار الصباح',
-        hour: _morningTime.hour,
-        minute: _morningTime.minute,
-      );
-    }
-    if (_eveningEnabled) {
-      await NotificationService.scheduleDailyCustom(
-        id: 1002,
-        title: '🌙 أذكار المساء',
-        body: 'حان وقت أذكار المساء',
-        hour: _eveningTime.hour,
-        minute: _eveningTime.minute,
-      );
-    }
-    if (_sleepEnabled) {
-      await NotificationService.scheduleDailyCustom(
-        id: 1003,
-        title: '💤 أذكار النوم',
-        body: 'حان وقت أذكار النوم',
-        hour: _sleepTime.hour,
-        minute: _sleepTime.minute,
-      );
-    }
-    if (_fridayEnabled) {
-      await NotificationService.scheduleFridayCustom(
-        hour: _fridayTime.hour,
-        minute: _fridayTime.minute,
-      );
+    var ok = true;
+    try {
+      await NotificationService.scheduleAzkar();
+    } catch (e) {
+      ok = false;
+      debugPrint('Schedule failed: $e');
     }
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Row(children: [
-          Icon(Icons.check_circle, color: Colors.white, size: 18),
-          SizedBox(width: 8),
-          Text('تم حفظ الإعدادات وجدولة الإشعارات ✓'),
+        content: Row(children: [
+          Icon(ok ? Icons.check_circle : Icons.error_outline,
+              color: Colors.white, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(ok
+              ? 'تم حفظ الإعدادات وجدولة الإشعارات ✓'
+              : 'حُفظت الإعدادات لكن تعذّرت جدولة الإشعارات')),
         ]),
-        backgroundColor: _kPrimary,
+        backgroundColor: ok ? kPrimary : Colors.red[700],
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.all(16),
@@ -197,13 +167,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _savePrayerOffset(int minutes) async {
     await NotificationService.saveOffset(minutes);
     setState(() => _prayerOffset = minutes);
-    await NotificationService.scheduleCachedPrayerNotifications();
+    await NotificationService.schedulePrayers();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(minutes == 0
             ? 'سيتم التنبيه عند وقت الأذان'
             : 'سيتم التنبيه قبل الصلاة بـ $minutes دقيقة'),
-        backgroundColor: _kPrimary,
+        backgroundColor: kPrimary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.all(16),
@@ -257,31 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
-      appBar: AppBar(
-        title: const Text('الإعدادات',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-                fontWeight: FontWeight.bold, color: Colors.white,
-                shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-        centerTitle: true,
-        backgroundColor: _kPrimary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-        ),
-        leading: Builder(builder: (ctx) => IconButton(
-          icon: Container(
-            width: 36, height: 36,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.18),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19),
-          ),
-          onPressed: () => Scaffold.of(ctx).openDrawer(),
-        )),
-      ),
+      appBar: const AppTopBar(title: 'الإعدادات', backgroundColor: kPrimary),
       drawer: const AppDrawer(),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -299,9 +245,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text(isDark ? 'مفعّل' : 'معطّل',
                 style: const TextStyle(fontSize: 12)),
             secondary: Icon(isDark ? Icons.dark_mode : Icons.light_mode,
-                color: _kAccent),
+                color: kAccent),
             value: themeService.isDark,
-            activeColor: _kPrimary,
+            activeThumbColor: kPrimary,
             onChanged: (_) => themeService.toggle(),
           )),
           const SizedBox(height: 16),
@@ -316,7 +262,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: TextStyle(fontWeight: FontWeight.w600)),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(color: _kPrimary,
+                  decoration: BoxDecoration(color: kPrimary,
                       borderRadius: BorderRadius.circular(10)),
                   child: Text('${_fontSize.toInt()}',
                       style: const TextStyle(color: Colors.white,
@@ -330,17 +276,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1a1a1a) : const Color(0xFFFFFDF5),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _kAccent.withOpacity(0.3)),
+                  border: Border.all(color: kAccent.withValues(alpha: 0.3)),
                 ),
                 child: Text('بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
-                    style: TextStyle(fontFamily: 'Uthmanic', fontSize: _fontSize,
+                    style: TextStyle(fontFamily: 'AmiriQuran', fontSize: _fontSize,
                         color: isDark ? Colors.white : const Color(0xFF1a1a2e)),
                     textAlign: TextAlign.center,
                     textDirection: TextDirection.rtl),
               ),
               Slider(
                 value: _fontSize, min: 14, max: 32, divisions: 9,
-                activeColor: _kPrimary,
+                activeColor: kPrimary,
                 label: _fontSize.toInt().toString(),
                 onChanged: (v) {
                   setState(() => _fontSize = v);
@@ -420,7 +366,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: const Icon(Icons.save_outlined, size: 18),
                 label: const Text('حفظ وتطبيق'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _kPrimary,
+                  backgroundColor: kPrimary,
                   foregroundColor: Colors.white,
                   minimumSize: const Size(double.infinity, 44),
                   shape: RoundedRectangleBorder(
@@ -452,7 +398,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           horizontal: 18, vertical: 9),
                       decoration: BoxDecoration(
                         color: isActive
-                            ? _kPrimary
+                            ? kPrimary
                             : isDark ? Colors.grey[800] : Colors.grey[200],
                         borderRadius: BorderRadius.circular(20),
                       ),
@@ -497,7 +443,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(children: [
-        Icon(icon, color: _kAccent, size: 22),
+        Icon(icon, color: kAccent, size: 22),
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -514,29 +460,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: enabled
-                      ? _kPrimary.withOpacity(isDark ? 0.3 : 0.08)
-                      : Colors.grey.withOpacity(0.1),
+                      ? kPrimary.withValues(alpha: isDark ? 0.3 : 0.08)
+                      : Colors.grey.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: enabled
-                        ? _kPrimary.withOpacity(0.3)
-                        : Colors.grey.withOpacity(0.2),
+                        ? kPrimary.withValues(alpha: 0.3)
+                        : Colors.grey.withValues(alpha: 0.2),
                   ),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.access_time_rounded,
                       size: 13,
-                      color: enabled ? _kPrimary : Colors.grey),
+                      color: enabled ? kPrimary : Colors.grey),
                   const SizedBox(width: 5),
                   Text(timeStr,
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: enabled ? _kPrimary : Colors.grey)),
+                          color: enabled ? kPrimary : Colors.grey)),
                   if (enabled) ...[
                     const SizedBox(width: 4),
                     Icon(Icons.edit_rounded,
-                        size: 11, color: _kPrimary.withOpacity(0.6)),
+                        size: 11, color: kPrimary.withValues(alpha: 0.6)),
                   ],
                 ]),
               ),
@@ -545,7 +491,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         Switch(
           value: enabled,
-          activeColor: _kPrimary,
+          activeThumbColor: kPrimary,
           onChanged: onToggle,
         ),
       ]),
@@ -583,11 +529,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Spacer(),
             if (_permLoading)
               const SizedBox(width: 18, height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: _kPrimary))
+                  child: CircularProgressIndicator(strokeWidth: 2, color: kPrimary))
             else
               GestureDetector(
                 onTap: _refreshPermissions,
-                child: const Icon(Icons.refresh_rounded, size: 20, color: _kPrimary),
+                child: const Icon(Icons.refresh_rounded, size: 20, color: kPrimary),
               ),
           ]),
           const SizedBox(height: 12),
@@ -619,10 +565,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: granted
-            ? Colors.green.withOpacity(0.06)
-            : optional ? Colors.grey.withOpacity(0.06) : Colors.red.withOpacity(0.08),
+            ? Colors.green.withValues(alpha: 0.06)
+            : optional ? Colors.grey.withValues(alpha: 0.06) : Colors.red.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.withOpacity(0.25)),
+        border: Border.all(color: c.withValues(alpha: 0.25)),
       ),
       child: Row(children: [
         Icon(granted ? Icons.check_circle_outline : Icons.radio_button_unchecked,
@@ -640,7 +586,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               decoration: BoxDecoration(
-                  color: optional ? Colors.grey : _kPrimary,
+                  color: optional ? Colors.grey : kPrimary,
                   borderRadius: BorderRadius.circular(10)),
               child: const Text('تفعيل',
                   style: TextStyle(color: Colors.white,
@@ -655,7 +601,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
-          Icon(icon, size: 18, color: _kAccent),
+          Icon(icon, size: 18, color: kAccent),
           const SizedBox(width: 8),
           Text(title, style: TextStyle(
               fontSize: 14, fontWeight: FontWeight.w700,
@@ -671,7 +617,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.2 : 0.055),
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.055),
               blurRadius: 12, offset: const Offset(0, 3))],
         ),
         child: child,

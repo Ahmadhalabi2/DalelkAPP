@@ -1,582 +1,272 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:permission_handler/permission_handler.dart';
 import '../data/azkar_data.dart';
+import 'prayer_times_service.dart';
+
+/// مفتاح التنقل العام — يُستخدم لفتح الشاشة المناسبة عند الضغط على إشعار.
+final navigatorKey = GlobalKey<NavigatorState>();
 
 class NotificationService {
-  static final FlutterLocalNotificationsPlugin _plugin =
-      FlutterLocalNotificationsPlugin();
+  static final _plugin = FlutterLocalNotificationsPlugin();
 
-  static int notificationOffsetMinutes = 0;
+  static const _morningId = 1001;
+  static const _eveningId = 1002;
+  static const _sleepId = 1003;
+  static const _fridayId = 2001;
+  static const _prayerIds = {
+    'الفجر': 2010,
+    'الظهر': 2020,
+    'العصر': 2030,
+    'المغرب': 2040,
+    'العشاء': 2050,
+  };
+  static const _prayerDays = 7;
+  static const _offsetKey = 'prayer_notification_offset';
 
-  // ─────────────────────────────────────────────
-  // INIT
-  // ─────────────────────────────────────────────
-  static Future<void> init() async {
-    // 1. تهيئة المناطق الزمنية
-    try {
-      tz.initializeTimeZones();
-    } catch (_) {}
+  static const _azkarChannel = AndroidNotificationChannel(
+    'azkar_channel', 'أذكار اليومية',
+    description: 'إشعارات أذكار الصباح والمساء والنوم',
+    importance: Importance.max,
+  );
+  static const _prayerChannel = AndroidNotificationChannel(
+    'prayer_channel', 'مواقيت الصلاة',
+    description: 'إشعارات أوقات الصلوات الخمس',
+    importance: Importance.max,
+  );
+  static const _fridayChannel = AndroidNotificationChannel(
+    'friday_channel', 'تذكير الجمعة',
+    description: 'تذكير يوم الجمعة بقراءة سورة الكهف',
+    importance: Importance.high,
+  );
+  static const _generalChannel = AndroidNotificationChannel(
+    'dalelk_channel', 'دليلك الإشعارات',
+    description: 'إشعارات تطبيق دليلك',
+    importance: Importance.max,
+  );
 
-    // 2. تعيين التوقيت المحلي الصحيح
-    _setLocalTimezone();
+  // ─── التهيئة ─────────────────────────────────
+  static Future<void>? _ready;
 
-    // 3. تهيئة المكتبة
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+  /// يجب أن تعمل في كل تشغيل للتطبيق: المنطقة الزمنية تعيش في الذاكرة فقط.
+  /// الاستدعاء المتكرر آمن، وإذا فشلت تُعاد المحاولة في الاستدعاء التالي.
+  static Future<void> init() => _ready ??= _init().catchError((Object e) {
+        _ready = null;
+        throw e;
+      });
+
+  static Future<void> _init() async {
+    tz.initializeTimeZones();
+    tz.setLocalLocation(_deviceLocation());
+
     await _plugin.initialize(
-      const InitializationSettings(android: android),
-      onDidReceiveNotificationResponse: (details) {
-        debugPrint('Notification tapped: ${details.payload}');
-      },
+      const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+      ),
+      onDidReceiveNotificationResponse: (r) => openRoute(r.payload),
     );
 
-    // 4. إنشاء channels
-    await _createChannels();
-
-    debugPrint('NotificationService ready');
-  }
-
-  static void _setLocalTimezone() {
-    try {
-      final offset = DateTime.now().timeZoneOffset;
-      final h = offset.inHours;
-      final m = offset.inMinutes.remainder(60).abs();
-
-      String tz_name;
-      if      (h ==  3 && m ==  0) tz_name = 'Asia/Riyadh';
-      else if (h ==  3 && m == 30) tz_name = 'Asia/Tehran';
-      else if (h ==  2 && m ==  0) tz_name = 'Africa/Cairo';
-      else if (h ==  4 && m ==  0) tz_name = 'Asia/Dubai';
-      else if (h ==  4 && m == 30) tz_name = 'Asia/Kabul';
-      else if (h ==  5 && m ==  0) tz_name = 'Asia/Karachi';
-      else if (h ==  5 && m == 30) tz_name = 'Asia/Kolkata';
-      else if (h ==  5 && m == 45) tz_name = 'Asia/Kathmandu';
-      else if (h ==  6 && m ==  0) tz_name = 'Asia/Dhaka';
-      else if (h ==  6 && m == 30) tz_name = 'Asia/Yangon';
-      else if (h ==  7 && m ==  0) tz_name = 'Asia/Bangkok';
-      else if (h ==  8 && m ==  0) tz_name = 'Asia/Singapore';
-      else if (h ==  9 && m ==  0) tz_name = 'Asia/Tokyo';
-      else if (h == 10 && m ==  0) tz_name = 'Australia/Sydney';
-      else if (h == -5 && m ==  0) tz_name = 'America/New_York';
-      else if (h == -6 && m ==  0) tz_name = 'America/Chicago';
-      else if (h == -7 && m ==  0) tz_name = 'America/Denver';
-      else if (h == -8 && m ==  0) tz_name = 'America/Los_Angeles';
-      else if (h == -3 && m ==  0) tz_name = 'America/Sao_Paulo';
-      else if (h ==  1 && m ==  0) tz_name = 'Africa/Tunis';
-      else if (h ==  0 && m ==  0) tz_name = 'UTC';
-      else                          tz_name = 'UTC';
-
-      try {
-        tz.setLocalLocation(tz.getLocation(tz_name));
-        debugPrint('Timezone: $tz_name');
-        return;
-      } catch (_) {}
-
-      // fallback: ابحث في قاعدة البيانات عن أي منطقة بنفس الإزاحة
-      for (final name in tz.timeZoneDatabase.locations.keys) {
-        try {
-          final loc = tz.getLocation(name);
-          if (tz.TZDateTime.now(loc).timeZoneOffset == offset) {
-            tz.setLocalLocation(loc);
-            debugPrint('Timezone fallback: $name');
-            return;
-          }
-        } catch (_) {}
-      }
-    } catch (e) {
-      debugPrint('Timezone error: $e');
-    }
-  }
-
-  static Future<void> _createChannels() async {
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    if (android == null) return;
-
-    // الأذكار اليومية
-    await android.createNotificationChannel(const AndroidNotificationChannel(
-      'azkar_channel',
-      'أذكار اليومية',
-      description: 'إشعارات أذكار الصباح والمساء والنوم',
-      importance: Importance.max,
-      enableVibration: true,
-      playSound: true,
-      showBadge: true,
-    ));
-
-    // أوقات الصلاة
-    await android.createNotificationChannel(const AndroidNotificationChannel(
-      'prayer_channel',
-      'مواقيت الصلاة',
-      description: 'إشعارات أوقات الصلوات الخمس',
-      importance: Importance.max,
-      enableVibration: true,
-      playSound: true,
-      showBadge: true,
-    ));
-
-    // الجمعة
-    await android.createNotificationChannel(const AndroidNotificationChannel(
-      'friday_channel',
-      'تذكير الجمعة',
-      description: 'تذكير يوم الجمعة بقراءة سورة الكهف',
-      importance: Importance.high,
-      enableVibration: true,
-      playSound: true,
-    ));
-
-    debugPrint('Notification channels created');
-  }
-
-  // ─────────────────────────────────────────────
-  // PERMISSIONS
-  // ─────────────────────────────────────────────
-
-  /// حالة كل إذن مطلوب
-  static Future<Map<String, bool>> getPermissionsStatus() async {
-    final notif   = await Permission.notification.status;
-    final alarm   = await Permission.scheduleExactAlarm.status;
-    final battery = await Permission.ignoreBatteryOptimizations.status;
-
-    return {
-      'notification': notif.isGranted,
-      'exactAlarm':   alarm.isGranted,
-      'battery':      battery.isGranted,
-    };
-  }
-
-  /// طلب الأذونات — مع فتح صفحة النظام للـ exact alarm
-  static Future<bool> requestPermissions() async {
-    // 1. إذن الإشعارات (Android 13+)
-    final notifStatus = await Permission.notification.request();
-    debugPrint('Notification: $notifStatus');
-
-    // 2. إذن الساعة الدقيقة — يحتاج فتح صفحة النظام يدوياً على Android 12+
-    final alarmStatus = await Permission.scheduleExactAlarm.status;
-    if (!alarmStatus.isGranted) {
-      // نفتح صفحة النظام مباشرة
-      await Permission.scheduleExactAlarm.request();
-      debugPrint('Exact alarm: requested (may need manual enable)');
-    }
-
-    // 3. إعفاء من تحسين البطارية
-    final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
-    if (!batteryStatus.isGranted) {
-      await Permission.ignoreBatteryOptimizations.request();
-      debugPrint('Battery optimization: requested');
-    }
-
-    // 4. AndroidPlugin مباشرة
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
+    final android = _android;
     if (android != null) {
-      await android.requestNotificationsPermission();
-      await android.requestExactAlarmsPermission();
+      for (final c in [
+        _azkarChannel, _prayerChannel, _fridayChannel, _generalChannel,
+      ]) {
+        await android.createNotificationChannel(c);
+      }
     }
-
-    final result = await Permission.notification.status;
-    return result.isGranted;
   }
 
-  static Future<bool> hasPermissions() async {
-    final n = await Permission.notification.status;
-    return n.isGranted;
+  static AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+  /// منطقة تطابق إزاحة الجهاز الآن وفي الشتاء والصيف، لتصح مع التوقيت الصيفي.
+  static tz.Location _deviceLocation() {
+    final now = DateTime.now();
+    final samples = [now, DateTime(now.year, 1, 1), DateTime(now.year, 7, 1)];
+    tz.Location? sameNow;
+    for (final loc in tz.timeZoneDatabase.locations.values) {
+      bool matches(DateTime d) =>
+          tz.TZDateTime.from(d, loc).timeZoneOffset == d.timeZoneOffset;
+      if (!matches(now)) continue;
+      if (samples.every(matches)) return loc;
+      sameNow ??= loc;
+    }
+    return sameNow ?? tz.UTC;
   }
 
-  /// هل كل الأذونات الضرورية مُفعَّلة؟
-  static Future<bool> hasAllCriticalPermissions() async {
-    final notif  = await Permission.notification.status;
-    final alarm  = await Permission.scheduleExactAlarm.status;
-    return notif.isGranted && alarm.isGranted;
+  static void openRoute(String? route) {
+    if (route == null || !route.startsWith('/')) return;
+    navigatorKey.currentState?.pushNamed(route);
   }
 
-  // ─────────────────────────────────────────────
-  // OFFSET
-  // ─────────────────────────────────────────────
-  static Future<void> loadOffset() async {
-    final prefs = await SharedPreferences.getInstance();
-    notificationOffsetMinutes =
-        prefs.getInt('prayer_notification_offset') ?? 0;
+  // ─── الأذونات ────────────────────────────────
+  static Future<Map<String, bool>> getPermissionsStatus() async => {
+        'notification': await Permission.notification.isGranted,
+        'exactAlarm': await Permission.scheduleExactAlarm.isGranted,
+        'battery': await Permission.ignoreBatteryOptimizations.isGranted,
+      };
+
+  static Future<void> requestPermissions() async {
+    await Permission.notification.request();
+    for (final p in [
+      Permission.scheduleExactAlarm,
+      Permission.ignoreBatteryOptimizations,
+    ]) {
+      if (!await p.isGranted) await p.request();
+    }
   }
 
-  static Future<void> saveOffset(int minutes) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('prayer_notification_offset', minutes);
-    notificationOffsetMinutes = minutes;
-  }
+  // ─── أدوات الجدولة ───────────────────────────
+  static NotificationDetails _details(
+          AndroidNotificationChannel c, String body) =>
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          c.id, c.name,
+          channelDescription: c.description,
+          importance: c.importance,
+          priority: Priority.max,
+          icon: '@mipmap/ic_launcher',
+          styleInformation: BigTextStyleInformation(body),
+        ),
+        iOS: const DarwinNotificationDetails(),
+      );
 
-  // ─────────────────────────────────────────────
-  // HELPERS
-  // ─────────────────────────────────────────────
-  static tz.TZDateTime _toLocal(DateTime dt) =>
-      tz.TZDateTime.from(dt, tz.local);
-
-  static tz.TZDateTime _nextTime(int hour, int minute) {
-    final now = tz.TZDateTime.now(tz.local);
-    var t = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
-    if (t.isBefore(now)) t = t.add(const Duration(days: 1));
-    return t;
-  }
-
-  // ─────────────────────────────────────────────
-  // AZKAR — إشعارات الأذكار اليومية
-  // ─────────────────────────────────────────────
-  static Future<bool> _scheduleDaily({
+  static Future<void> _schedule({
     required int id,
     required String title,
     required String body,
-    required int hour,
-    required int minute,
+    required tz.TZDateTime at,
+    required AndroidNotificationChannel channel,
+    required String route,
+    DateTimeComponents? repeat,
   }) async {
-    try {
-      await _plugin.zonedSchedule(
-        id,
-        title,
-        body,
-        _nextTime(hour, minute),
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            'azkar_channel',
-            'أذكار اليومية',
-            channelDescription: 'إشعارات أذكار الصباح والمساء والنوم',
-            importance: Importance.max,
-            priority: Priority.max,
-            enableVibration: true,
-            playSound: true,
-            icon: '@mipmap/ic_launcher',
-            styleInformation: BigTextStyleInformation(body),
-          ),
-        ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        matchDateTimeComponents: DateTimeComponents.time,
-      );
-      debugPrint('Scheduled [$id] $title at $hour:${minute.toString().padLeft(2,'0')}');
-      return true;
-    } catch (e) {
-      debugPrint('Schedule error [$id]: $e');
-      return false;
-    }
+    // بدون إذن التنبيه الدقيق ترفض أندرويد الجدولة؛ إشعار تقريبي أفضل من لا شيء
+    final exact = await _android?.canScheduleExactNotifications() ?? true;
+    await _plugin.zonedSchedule(
+      id, title, body, at,
+      _details(channel, body),
+      androidScheduleMode: exact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle,
+      matchDateTimeComponents: repeat,
+      payload: route,
+    );
   }
 
-  static Future<bool> scheduleMorningAzkar() async =>
-      _scheduleDaily(
-        id: 1001,
-        title: '🌅 أذكار الصباح',
-        body: getRandomAzkar(morningAzkar),
-        hour: 6,
-        minute: 0,
-      );
-
-  static Future<bool> scheduleEveningAzkar() async =>
-      _scheduleDaily(
-        id: 1002,
-        title: '🌙 أذكار المساء',
-        body: getRandomAzkar(eveningAzkar),
-        hour: 18,
-        minute: 0,
-      );
-
-  // ✅ إصلاح: كانت hour: 10 (صباحاً) — الصحيح hour: 22 (مساءً)
-  static Future<bool> scheduleSleepAzkar() async =>
-      _scheduleDaily(
-        id: 1003,
-        title: '💤 أذكار النوم',
-        body: getRandomAzkar(sleepAzkar),
-        hour: 22,
-        minute: 0,
-      );
-
-  /// جدولة كل الأذكار — يقرأ الأوقات المخصصة من SharedPreferences
-  static Future<void> scheduleAllAzkarNotifications() async {
-    final prefs = await SharedPreferences.getInstance();
-    await _plugin.cancel(1001);
-    await _plugin.cancel(1002);
-    await _plugin.cancel(1003);
-
-    final mOn = prefs.getBool('notif_morning') ?? true;
-    final eOn = prefs.getBool('notif_evening') ?? true;
-    final sOn = prefs.getBool('notif_sleep')   ?? true;
-    final fOn = prefs.getBool('notif_friday')  ?? true;
-
-    if (mOn) await _scheduleDaily(id: 1001,
-        title: '🌅 أذكار الصباح', body: getRandomAzkar(morningAzkar),
-        hour:   prefs.getInt('notif_morning_hour') ?? 6,
-        minute: prefs.getInt('notif_morning_min')  ?? 0);
-
-    if (eOn) await _scheduleDaily(id: 1002,
-        title: '🌙 أذكار المساء', body: getRandomAzkar(eveningAzkar),
-        hour:   prefs.getInt('notif_evening_hour') ?? 18,
-        minute: prefs.getInt('notif_evening_min')  ?? 0);
-
-    if (sOn) await _scheduleDaily(id: 1003,
-        title: '💤 أذكار النوم', body: getRandomAzkar(sleepAzkar),
-        hour:   prefs.getInt('notif_sleep_hour') ?? 22,
-        minute: prefs.getInt('notif_sleep_min')  ?? 0);
-
-    if (fOn) await scheduleFridayCustom(
-        hour:   prefs.getInt('notif_friday_hour') ?? 8,
-        minute: prefs.getInt('notif_friday_min')  ?? 0);
-
-    debugPrint('All azkar scheduled with user times');
-  }
-
-  /// تحديث الأذكار حسب إعدادات المستخدم — ✅ إصلاح: لا يُلغي إشعارات الصلاة
-  static Future<void> enableAzkarNotifications({
-    bool morning = true,
-    bool evening = true,
-    bool sleep   = true,
-  }) async {
-    // إلغاء فقط IDs الأذكار
-    await _plugin.cancel(1001);
-    await _plugin.cancel(1002);
-    await _plugin.cancel(1003);
-
-    if (morning) await scheduleMorningAzkar();
-    if (evening) await scheduleEveningAzkar();
-    if (sleep)   await scheduleSleepAzkar();
-
-    debugPrint('Azkar updated: morning=$morning, evening=$evening, sleep=$sleep');
-  }
-
-  // ─────────────────────────────────────────────
-  // AZKAR CUSTOM + FRIDAY CUSTOM
-  // ─────────────────────────────────────────────
-
-  /// جدولة يومية بوقت مخصص من المستخدم
-  static Future<bool> scheduleDailyCustom({
-    required int    id,
-    required String title,
-    required String body,
-    required int    hour,
-    required int    minute,
-  }) => _scheduleDaily(id: id, title: title, body: body,
-           hour: hour, minute: minute);
-
-  /// جدولة تذكير الجمعة بوقت مخصص
-  static Future<void> scheduleFridayCustom({
-    required int hour,
-    required int minute,
-  }) async {
-    try {
-      await _plugin.cancel(2001);
-      final now  = DateTime.now();
-      final days = (5 - now.weekday + 7) % 7;
-      final nextFriday = DateTime(
-        now.year, now.month,
-        now.day + (days == 0 ? 7 : days),
-        hour, minute,
-      );
-      await _plugin.zonedSchedule(
-        2001,
-        '🌟 يوم الجمعة المبارك',
-        'لا تنسَ قراءة سورة الكهف اليوم — والإكثار من الصلاة على النبي ﷺ',
-        _toLocal(nextFriday),
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'friday_channel', 'تذكير الجمعة',
-            channelDescription: 'تذكير يوم الجمعة بقراءة سورة الكهف',
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
-          ),
-        ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-      );
-      debugPrint('Friday custom reminder → $nextFriday');
-    } catch (e) {
-      debugPrint('Friday custom error: $e');
-    }
-  }
-
-  // ─────────────────────────────────────────────
-  // PRAYER — إشعارات أوقات الصلاة (7 أيام)
-  // ─────────────────────────────────────────────
-  static int _prayerId(String name) {
-    switch (name) {
-      case 'الفجر':  return 201;
-      case 'الظهر':  return 202;
-      case 'العصر':  return 203;
-      case 'المغرب': return 204;
-      case 'العشاء': return 205;
-      default: return name.hashCode.remainder(100000);
-    }
-  }
-
-  static Future<void> schedulePrayerNotifications(
-      Map<String, DateTime> times) async {
-    debugPrint('Scheduling prayer notifications for 7 days…');
-    try {
-      // إلغاء IDs الصلاة القديمة فقط (2010–2059)
-      for (int i = 2010; i <= 2059; i++) {
-        await _plugin.cancel(i);
+  /// أول موعد قادم لهذه الساعة، وفي يوم أسبوع محدد إن طُلب.
+  @visibleForTesting
+  static tz.TZDateTime nextTime(tz.TZDateTime now, int hour, int minute,
+      {int? weekday}) {
+    for (var i = 0;; i++) {
+      final t = tz.TZDateTime(
+          now.location, now.year, now.month, now.day + i, hour, minute);
+      if (t.isAfter(now) && (weekday == null || t.weekday == weekday)) {
+        return t;
       }
-      // إلغاء IDs القديمة التي كانت تُستخدم سابقاً
-      for (int i = 201; i <= 205; i++) {
-        await _plugin.cancel(i);
-      }
-
-      await loadOffset();
-      final now = DateTime.now();
-
-      for (final entry in times.entries) {
-        final name     = entry.key;
-        final base     = entry.value;
-        final baseId   = _prayerId(name);
-
-        for (int day = 0; day <= 6; day++) {
-          var t = DateTime(now.year, now.month, now.day, base.hour, base.minute)
-              .add(Duration(days: day))
-              .subtract(Duration(minutes: notificationOffsetMinutes));
-
-          if (t.isBefore(now.subtract(const Duration(minutes: 1)))) continue;
-
-          final notifId = baseId * 10 + day;
-          final offsetTxt = notificationOffsetMinutes > 0
-              ? 'قبل $notificationOffsetMinutes دقيقة من'
-              : 'حان الآن موعد';
-
-          await _plugin.zonedSchedule(
-            notifId,
-            '🕌 حان وقت صلاة $name',
-            'الله أكبر، الله أكبر.. $offsetTxt صلاة $name',
-            _toLocal(t),
-            const NotificationDetails(
-              android: AndroidNotificationDetails(
-                'prayer_channel',
-                'مواقيت الصلاة',
-                channelDescription: 'إشعارات أوقات الصلوات الخمس',
-                importance: Importance.max,
-                priority: Priority.max,
-                playSound: true,
-                enableVibration: true,
-                icon: '@mipmap/ic_launcher',
-              ),
-            ),
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-          );
-        }
-        debugPrint('Prayer [$name] scheduled for 7 days');
-      }
-    } catch (e) {
-      debugPrint('Prayer schedule error: $e');
     }
   }
 
-  // ─────────────────────────────────────────────
-  // FRIDAY — تنبيه الجمعة الأسبوعي
-  // ─────────────────────────────────────────────
-  static Future<void> scheduleNextFridayReminder() async {
-    try {
-      await _plugin.cancel(2001);
-      final now = DateTime.now();
-      final days = (5 - now.weekday + 7) % 7;
-      final nextFriday = DateTime(
-        now.year, now.month,
-        now.day + (days == 0 ? 7 : days),
-        8, 0,
-      );
-
-      await _plugin.zonedSchedule(
-        2001,
-        '🌟 يوم الجمعة المبارك',
-        'لا تنسَ قراءة سورة الكهف اليوم — والإكثار من الصلاة على النبي ﷺ',
-        _toLocal(nextFriday),
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'friday_channel',
-            'تذكير الجمعة',
-            channelDescription: 'تذكير يوم الجمعة بقراءة سورة الكهف',
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
-          ),
-        ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-      );
-      debugPrint('Friday reminder → $nextFriday');
-    } catch (e) {
-      debugPrint('Friday reminder error: $e');
-    }
-  }
-
-  // ─────────────────────────────────────────────
-  // CACHE — حفظ واسترجاع مواقيت الصلاة
-  // ─────────────────────────────────────────────
-  static String _toEn(String ar) {
-    switch (ar) {
-      case 'الفجر':  return 'Fajr';
-      case 'الشروق': return 'Sunrise';
-      case 'الظهر':  return 'Dhuhr';
-      case 'العصر':  return 'Asr';
-      case 'المغرب': return 'Maghrib';
-      case 'العشاء': return 'Isha';
-      default: return ar;
-    }
-  }
-
-  static Future<void> cachePrayerTimes(Map<String, String> raw) async {
+  // ─── الأذكار والجمعة ─────────────────────────
+  /// تجدول الأذكار وتذكير الجمعة حسب إعدادات المستخدم.
+  static Future<void> scheduleAzkar() async {
+    await init();
     final prefs = await SharedPreferences.getInstance();
-    final converted = raw.map((k, v) => MapEntry(_toEn(k), v));
-    await prefs.setString('cached_prayer_times', jsonEncode(converted));
-  }
+    final now = tz.TZDateTime.now(tz.local);
 
-  static Future<Map<String, String>?> getCachedPrayerTimes() async {
-    final prefs = await SharedPreferences.getInstance();
-    final s = prefs.getString('cached_prayer_times');
-    if (s == null) return null;
-    final decoded = jsonDecode(s) as Map<String, dynamic>;
-    return decoded.map((k, v) => MapEntry(k, v.toString()));
-  }
-
-  static DateTime _parseTime(String t, DateTime date) {
-    try {
-      final p = t.split(':');
-      return DateTime(
-          date.year, date.month, date.day,
-          int.parse(p[0]), int.parse(p[1]));
-    } catch (_) {
-      return date;
-    }
-  }
-
-  static Future<void> scheduleCachedPrayerNotifications() async {
-    final cached = await getCachedPrayerTimes();
-    if (cached == null || cached.isEmpty) {
-      debugPrint('No cached prayer times');
-      return;
-    }
-    final now = DateTime.now();
-    final map = <String, DateTime>{};
-    if (cached['Fajr']?.isNotEmpty    == true) map['الفجر']   = _parseTime(cached['Fajr']!,    now);
-    if (cached['Dhuhr']?.isNotEmpty   == true) map['الظهر']   = _parseTime(cached['Dhuhr']!,   now);
-    if (cached['Asr']?.isNotEmpty     == true) map['العصر']   = _parseTime(cached['Asr']!,     now);
-    if (cached['Maghrib']?.isNotEmpty == true) map['المغرب']  = _parseTime(cached['Maghrib']!, now);
-    if (cached['Isha']?.isNotEmpty    == true) map['العشاء']  = _parseTime(cached['Isha']!,    now);
-    if (map.isNotEmpty) await schedulePrayerNotifications(map);
-  }
-
-  // ─────────────────────────────────────────────
-  // CANCEL
-  // ─────────────────────────────────────────────
-  static Future<void> cancelNotification(int id) async =>
+    Future<void> daily(int id, String key, String title, List<String> azkar,
+        int defaultHour) async {
       await _plugin.cancel(id);
+      if (!(prefs.getBool('notif_$key') ?? true)) return;
+      await _schedule(
+        id: id,
+        title: title,
+        body: getRandomAzkar(azkar),
+        at: nextTime(now, prefs.getInt('notif_${key}_hour') ?? defaultHour,
+            prefs.getInt('notif_${key}_min') ?? 0),
+        channel: _azkarChannel,
+        route: '/azkar',
+        repeat: DateTimeComponents.time,
+      );
+    }
 
-  static Future<void> cancelAllNotifications() async =>
-      await _plugin.cancelAll();
+    await daily(_morningId, 'morning', '🌅 أذكار الصباح', morningAzkar, 6);
+    await daily(_eveningId, 'evening', '🌙 أذكار المساء', eveningAzkar, 18);
+    await daily(_sleepId, 'sleep', '💤 أذكار النوم', sleepAzkar, 22);
 
-  static Future<List<PendingNotificationRequest>>
-      getPendingNotifications() async =>
-          await _plugin.pendingNotificationRequests();
+    await _plugin.cancel(_fridayId);
+    if (prefs.getBool('notif_friday') ?? true) {
+      await _schedule(
+        id: _fridayId,
+        title: '🌟 يوم الجمعة المبارك',
+        body:
+            'لا تنسَ قراءة سورة الكهف اليوم — والإكثار من الصلاة على النبي ﷺ',
+        at: nextTime(now, prefs.getInt('notif_friday_hour') ?? 8,
+            prefs.getInt('notif_friday_min') ?? 0,
+            weekday: DateTime.friday),
+        channel: _fridayChannel,
+        route: '/quran/18',
+        repeat: DateTimeComponents.dayOfWeekAndTime,
+      );
+    }
+  }
+
+  // ─── الصلاة ──────────────────────────────────
+  static Future<void> saveOffset(int minutes) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_offsetKey, minutes);
+  }
+
+  /// تجدول صلوات الأيام السبعة القادمة، كل يوم بمواقيته الفعلية.
+  /// لا تفعل شيئاً إذا لم يُحدَّد الموقع بعد.
+  static Future<void> schedulePrayers() async {
+    final loc = await PrayerTimesService.savedLocation();
+    if (loc == null) return;
+    await init();
+    final prefs = await SharedPreferences.getInstance();
+    final offset = prefs.getInt(_offsetKey) ?? 0;
+    final now = DateTime.now();
+
+    for (var day = 0; day < _prayerDays; day++) {
+      final prayers = PrayerTimesService.calculate(
+          loc, DateTime(now.year, now.month, now.day + day));
+      for (final p in prayers.five.entries) {
+        final id = _prayerIds[p.key]! + day;
+        await _plugin.cancel(id);
+        final at = p.value.subtract(Duration(minutes: offset));
+        if (!at.isAfter(now)) continue;
+        await _schedule(
+          id: id,
+          title: offset > 0
+              ? '🕌 اقتربت صلاة ${p.key}'
+              : '🕌 حان وقت صلاة ${p.key}',
+          body: offset > 0
+              ? 'بقي $offset دقيقة على صلاة ${p.key}'
+              : 'الله أكبر، الله أكبر.. حان الآن موعد صلاة ${p.key}',
+          at: tz.TZDateTime.from(at, tz.local),
+          channel: _prayerChannel,
+          route: '/prayer-times',
+        );
+      }
+    }
+  }
+
+  // ─── إشعار فوري ──────────────────────────────
+  static Future<void> show(String title, String body, {String? route}) async {
+    await init();
+    await _plugin.show(
+      DateTime.now().millisecondsSinceEpoch.remainder(100000) + 10000,
+      title, body,
+      _details(_generalChannel, body),
+      payload: route,
+    );
+  }
 }

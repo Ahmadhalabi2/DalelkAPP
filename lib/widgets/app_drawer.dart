@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../services/theme_service.dart';
+import '../theme/app_colors.dart';
 
-const _kPrimary = Color(0xFF1b4332);
-const _kAccent  = Color(0xFFC5A059);
 
 // ─────────────────────────────────────────────
 //  Menu data
@@ -145,17 +144,17 @@ class AppDrawer extends StatelessWidget {
                       ],
                     ),
                     border: Border.all(
-                        color: _kAccent.withOpacity(0.5), width: 2),
+                        color: kAccent.withValues(alpha: 0.5), width: 2),
                     boxShadow: [
                       BoxShadow(
-                        color: _kAccent.withOpacity(0.3),
+                        color: kAccent.withValues(alpha: 0.3),
                         blurRadius: 18,
                         spreadRadius: 2,
                       ),
                     ],
                   ),
                   child: const Icon(Icons.mosque_rounded,
-                      color: _kAccent, size: 32),
+                      color: kAccent, size: 32),
                 ),
 
                 const SizedBox(height: 14),
@@ -184,7 +183,7 @@ class AppDrawer extends StatelessWidget {
                       width: 3,
                       height: 14,
                       decoration: BoxDecoration(
-                        color: _kAccent,
+                        color: kAccent,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -235,13 +234,13 @@ class AppDrawer extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: isDark
-              ? Colors.white.withOpacity(0.05)
-              : Colors.black.withOpacity(0.04),
+              ? Colors.white.withValues(alpha: 0.05)
+              : Colors.black.withValues(alpha: 0.04),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isDark
-                ? Colors.white.withOpacity(0.07)
-                : Colors.black.withOpacity(0.06),
+                ? Colors.white.withValues(alpha: 0.07)
+                : Colors.black.withValues(alpha: 0.06),
             width: 1,
           ),
         ),
@@ -250,12 +249,12 @@ class AppDrawer extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
-                color: _kAccent.withOpacity(0.12),
+                color: kAccent.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                color: _kAccent,
+                color: kAccent,
                 size: 18,
               ),
             ),
@@ -277,7 +276,7 @@ class AppDrawer extends StatelessWidget {
               height: 24,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                color: isDark ? _kPrimary : Colors.grey[300],
+                color: isDark ? kPrimary : Colors.grey[300],
               ),
               child: Stack(
                 children: [
@@ -293,10 +292,10 @@ class AppDrawer extends StatelessWidget {
                       margin: const EdgeInsets.all(2),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isDark ? _kAccent : Colors.white,
+                        color: isDark ? kAccent : Colors.white,
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.2),
+                            color: Colors.black.withValues(alpha: 0.2),
                             blurRadius: 4,
                             offset: const Offset(0, 1),
                           ),
@@ -319,10 +318,10 @@ class AppDrawer extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
         decoration: BoxDecoration(
-          color: _kPrimary.withOpacity(isDark ? 0.2 : 0.07),
+          color: kPrimary.withValues(alpha: isDark ? 0.2 : 0.07),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: _kPrimary.withOpacity(0.15),
+            color: kPrimary.withValues(alpha: 0.15),
             width: 1,
           ),
         ),
@@ -330,7 +329,7 @@ class AppDrawer extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.mosque_rounded,
-                color: _kAccent, size: 13),
+                color: kAccent, size: 13),
             const SizedBox(width: 7),
             Text(
               'دليلك · الإصدار 3.0',
@@ -377,12 +376,12 @@ class _DrawerTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             decoration: BoxDecoration(
               color: isActive
-                  ? _kPrimary.withOpacity(isDark ? 0.25 : 0.09)
+                  ? kPrimary.withValues(alpha: isDark ? 0.25 : 0.09)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
               border: isActive
                   ? Border.all(
-                      color: _kPrimary.withOpacity(isDark ? 0.4 : 0.2),
+                      color: kPrimary.withValues(alpha: isDark ? 0.4 : 0.2),
                       width: 1,
                     )
                   : null,
@@ -396,8 +395,8 @@ class _DrawerTile extends StatelessWidget {
                   height: 36,
                   decoration: BoxDecoration(
                     color: isActive
-                        ? _kPrimary
-                        : _kPrimary.withOpacity(isDark ? 0.15 : 0.08),
+                        ? kPrimary
+                        : kPrimary.withValues(alpha: isDark ? 0.15 : 0.08),
                     borderRadius: BorderRadius.circular(11),
                   ),
                   child: Icon(
@@ -405,7 +404,7 @@ class _DrawerTile extends StatelessWidget {
                     size: 17,
                     color: isActive
                         ? Colors.white
-                        : (isDark ? Colors.grey[300] : _kPrimary),
+                        : (isDark ? Colors.grey[300] : kPrimary),
                   ),
                 ),
 
@@ -420,7 +419,7 @@ class _DrawerTile extends StatelessWidget {
                       fontWeight:
                           isActive ? FontWeight.w700 : FontWeight.w500,
                       color: isActive
-                          ? _kPrimary
+                          ? kPrimary
                           : (isDark ? Colors.grey[300] : Colors.grey[700]),
                     ),
                   ),
@@ -431,7 +430,7 @@ class _DrawerTile extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
-                      color: _kAccent,
+                      color: kAccent,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Icon(Icons.check_rounded,
@@ -459,7 +458,7 @@ class _DrawerHeaderPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.04)
+      ..color = Colors.white.withValues(alpha: 0.04)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -474,7 +473,7 @@ class _DrawerHeaderPainter extends CustomPainter {
 
     // top-left corner arcs
     final paint2 = Paint()
-      ..color = const Color(0xFFC5A059).withOpacity(0.08)
+      ..color = const Color(0xFFC5A059).withValues(alpha: 0.08)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 3; i++) {

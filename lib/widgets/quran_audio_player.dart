@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/quran_audio_service.dart';
+import '../theme/app_colors.dart';
 
-const _kPrimary = Color(0xFF1b4332);
-const _kAccent  = Color(0xFFC5A059);
 
 /// مشغّل صوتي صغير يظهر كـ bottom sheet في شاشة القرآن
 class QuranAudioPlayer extends StatelessWidget {
@@ -54,7 +53,7 @@ class _PlayerBody extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.15),
+            color: Colors.black.withValues(alpha: 0.15),
             blurRadius: 20,
             offset: const Offset(0, -4),
           ),
@@ -87,7 +86,7 @@ class _PlayerBody extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
-                  color: isDark ? Colors.white : _kPrimary,
+                  color: isDark ? Colors.white : kPrimary,
                 ),
               ),
               // اختيار القارئ
@@ -96,21 +95,21 @@ class _PlayerBody extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: _kAccent.withOpacity(0.12),
+                    color: kAccent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: _kAccent.withOpacity(0.3)),
+                    border: Border.all(color: kAccent.withValues(alpha: 0.3)),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.person, size: 14, color: _kAccent),
+                    const Icon(Icons.person, size: 14, color: kAccent),
                     const SizedBox(width: 5),
                     Text(
                       audio.reciter.nameAr,
                       style: const TextStyle(
-                          fontSize: 11, color: _kAccent,
+                          fontSize: 11, color: kAccent,
                           fontWeight: FontWeight.w600),
                     ),
                     const Icon(Icons.arrow_drop_down,
-                        size: 16, color: _kAccent),
+                        size: 16, color: kAccent),
                   ]),
                 ),
               ),
@@ -137,8 +136,8 @@ class _PlayerBody extends StatelessWidget {
                   ),
                   child: Slider(
                     value: progress,
-                    activeColor: _kAccent,
-                    inactiveColor: _kAccent.withOpacity(0.2),
+                    activeColor: kAccent,
+                    inactiveColor: kAccent.withValues(alpha: 0.2),
                     onChanged: (v) {
                       final ms = (v * dur.inMilliseconds).toInt();
                       audio.seekTo(Duration(milliseconds: ms));
@@ -182,7 +181,7 @@ class _PlayerBody extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: _kPrimary.withOpacity(0.08),
+                    color: kPrimary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -190,7 +189,7 @@ class _PlayerBody extends StatelessWidget {
                     style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: _kPrimary),
+                        color: kPrimary),
                   ),
                 ),
               ),
@@ -199,7 +198,7 @@ class _PlayerBody extends StatelessWidget {
               IconButton(
                 onPressed: audio.isLoading ? null : () => audio.previous(),
                 icon: const Icon(Icons.skip_previous_rounded, size: 30),
-                color: _kPrimary,
+                color: kPrimary,
               ),
 
               // تشغيل/إيقاف
@@ -219,11 +218,11 @@ class _PlayerBody extends StatelessWidget {
                   width: 58, height: 58,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                        colors: [_kPrimary, Color(0xFF2d6a4f)]),
+                        colors: [kPrimary, Color(0xFF2d6a4f)]),
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                          color: _kPrimary.withOpacity(0.35),
+                          color: kPrimary.withValues(alpha: 0.35),
                           blurRadius: 12,
                           offset: const Offset(0, 4)),
                     ],
@@ -248,7 +247,7 @@ class _PlayerBody extends StatelessWidget {
               IconButton(
                 onPressed: audio.isLoading ? null : () => audio.next(),
                 icon: const Icon(Icons.skip_next_rounded, size: 30),
-                color: _kPrimary,
+                color: kPrimary,
               ),
 
               // إيقاف كامل
@@ -305,14 +304,14 @@ class _PlayerBody extends StatelessWidget {
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : _kPrimary)),
+                    color: isDark ? Colors.white : kPrimary)),
             const SizedBox(height: 14),
             ...kReciters.map((r) => ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: _kPrimary.withOpacity(0.1),
+                    backgroundColor: kPrimary.withValues(alpha: 0.1),
                     child: Text(
                       r.nameAr[0],
-                      style: const TextStyle(color: _kPrimary,
+                      style: const TextStyle(color: kPrimary,
                           fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -321,7 +320,7 @@ class _PlayerBody extends StatelessWidget {
                           color: isDark ? Colors.white : Colors.black87)),
                   trailing: audio.reciter.id == r.id
                       ? const Icon(Icons.check_circle,
-                          color: _kAccent)
+                          color: kAccent)
                       : null,
                   onTap: () {
                     audio.setReciter(r);

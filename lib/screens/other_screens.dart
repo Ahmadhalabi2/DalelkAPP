@@ -4,11 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
+import '../widgets/hero_background.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 // ═══════════════════════════════════════════════
 //  DuaaScreen
@@ -61,27 +61,7 @@ class DuaaScreen extends StatelessWidget {
       extendBodyBehindAppBar: true,
       drawer: const AppDrawer(),
       bottomNavigationBar: const BottomNavBar(currentIndex: -1),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: Builder(builder: (ctx) => IconButton(
-          icon: Container(width: 36, height: 36,
-              decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(10)),
-              child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19)),
-          onPressed: () => Scaffold.of(ctx).openDrawer(),
-        )),
-        title: const Text('الأدعية المأثورة',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-                fontWeight: FontWeight.bold, color: Colors.white,
-                shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-        centerTitle: true,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-        ),
-      ),
+      appBar: const AppTopBar(title: 'الأدعية المأثورة'),
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
@@ -114,24 +94,10 @@ class DuaaScreen extends StatelessWidget {
 
   Widget _buildHero(bool isDark, Size size) {
     return Stack(children: [
-      ClipRRect(
-        borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(40),
-          bottomRight: Radius.circular(40),
-        ),
-        child: Container(
-          width: double.infinity,
-          height: size.height * 0.2,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: isDark
-                  ? [const Color(0xFF0a2218), _kPrimary]
-                  : [_kPrimary, _kPrimaryMid],
-              begin: Alignment.topLeft, end: Alignment.bottomRight,
-            ),
-          ),
-          child: CustomPaint(painter: _GenericHeroPainter()),
-        ),
+      HeroBackground(
+        height: size.height * 0.2,
+        radius: 40,
+        painter: _GenericHeroPainter(),
       ),
       SizedBox(
         height: size.height * 0.2,
@@ -140,14 +106,14 @@ class DuaaScreen extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _kAccent.withOpacity(0.3), width: 1),
+                border: Border.all(color: kAccent.withValues(alpha: 0.3), width: 1),
               ),
               child: const Text(
                 '﴾ وَقَالَ رَبُّكُمُ ادْعُونِي أَسْتَجِبْ لَكُمْ ﴿',
                 style: TextStyle(fontFamily: 'Amiri', fontSize: 17,
-                    color: _kAccentL, height: 1.8),
+                    color: kAccentLight, height: 1.8),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -176,7 +142,7 @@ class _DuaaCard extends StatelessWidget {
         color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [BoxShadow(
-          color: Colors.black.withOpacity(isDark ? 0.2 : 0.055),
+          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.055),
           blurRadius: 14, offset: const Offset(0, 4))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -216,7 +182,7 @@ class _DuaaCard extends StatelessWidget {
             Text(text,
                 style: TextStyle(fontFamily: 'Amiri', fontSize: 20,
                     height: 2.0,
-                    color: isDark ? Colors.white.withOpacity(0.9)
+                    color: isDark ? Colors.white.withValues(alpha: 0.9)
                         : const Color(0xFF1a1a1a)),
                 textAlign: TextAlign.justify,
                 textDirection: TextDirection.rtl),
@@ -249,10 +215,10 @@ class _DuaaCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
-                    color: colors[0].withOpacity(0.1),
+                    color: colors[0].withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                        color: colors[0].withOpacity(0.25), width: 1),
+                        color: colors[0].withValues(alpha: 0.25), width: 1),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.copy_rounded, size: 13, color: colors[0]),
@@ -288,51 +254,17 @@ class AboutScreen extends StatelessWidget {
       extendBodyBehindAppBar: true,
       drawer: const AppDrawer(),
       bottomNavigationBar: const BottomNavBar(currentIndex: -1),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: Builder(builder: (ctx) => IconButton(
-          icon: Container(width: 36, height: 36,
-              decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(10)),
-              child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19)),
-          onPressed: () => Scaffold.of(ctx).openDrawer(),
-        )),
-        title: const Text('من نحن',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-                fontWeight: FontWeight.bold, color: Colors.white,
-                shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-        centerTitle: true,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-        ),
-      ),
+      appBar: const AppTopBar(title: 'من نحن'),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Column(children: [
           // hero
           Stack(children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.only(
-                bottomLeft: Radius.circular(44),
-                bottomRight: Radius.circular(44),
-              ),
-              child: Container(
-                width: double.infinity,
-                height: size.height * 0.35,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: isDark
-                        ? [const Color(0xFF0a2218), _kPrimary]
-                        : [_kPrimary, _kPrimaryMid],
-                    begin: Alignment.topLeft, end: Alignment.bottomRight,
-                  ),
-                ),
-                child: CustomPaint(painter: _GenericHeroPainter()),
-              ),
-            ),
+            HeroBackground(
+        height: size.height * 0.35,
+        radius: 44,
+        painter: _GenericHeroPainter(),
+      ),
             SizedBox(
               height: size.height * 0.35,
               child: SafeArea(
@@ -345,15 +277,15 @@ class AboutScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: const RadialGradient(
-                              colors: [_kPrimaryMid, _kPrimary]),
+                              colors: [kPrimaryMid, kPrimary]),
                           border: Border.all(
-                              color: _kAccent.withOpacity(0.5), width: 2),
+                              color: kAccent.withValues(alpha: 0.5), width: 2),
                           boxShadow: [BoxShadow(
-                              color: _kAccent.withOpacity(0.3),
+                              color: kAccent.withValues(alpha: 0.3),
                               blurRadius: 20)],
                         ),
                         child: const Icon(Icons.mosque_rounded,
-                            color: _kAccent, size: 40),
+                            color: kAccent, size: 40),
                       ),
                       const SizedBox(height: 14),
                       const Text('دليلك',
@@ -366,10 +298,10 @@ class AboutScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 5),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
+                          color: Colors.white.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                              color: _kAccent.withOpacity(0.3), width: 1),
+                              color: kAccent.withValues(alpha: 0.3), width: 1),
                         ),
                         child: const Text('الإصدار 3.0.0',
                             style: TextStyle(color: Colors.white60,
@@ -416,14 +348,14 @@ class AboutScreen extends StatelessWidget {
                   color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [BoxShadow(
-                    color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
                     blurRadius: 14, offset: const Offset(0, 4))],
                 ),
                 child: const Center(
                   child: Text(
                     'نسأل الله أن ينفع بهذا العمل',
                     style: TextStyle(fontFamily: 'Amiri', fontSize: 20,
-                        color: _kPrimary, fontWeight: FontWeight.bold,
+                        color: kPrimary, fontWeight: FontWeight.bold,
                         height: 1.8),
                     textAlign: TextAlign.center,
                   ),
@@ -446,7 +378,7 @@ class AboutScreen extends StatelessWidget {
         color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [BoxShadow(
-          color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
           blurRadius: 14, offset: const Offset(0, 4))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -454,10 +386,10 @@ class AboutScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: _kPrimary.withOpacity(0.1),
+              color: kPrimary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, color: _kPrimary, size: 18),
+            child: Icon(icon, color: kPrimary, size: 18),
           ),
           const SizedBox(width: 12),
           Text(title, style: TextStyle(fontWeight: FontWeight.w800,
@@ -484,6 +416,39 @@ class ContactScreen extends StatefulWidget {
 class _ContactScreenState extends State<ContactScreen> {
   final _nameCtrl    = TextEditingController();
   final _messageCtrl = TextEditingController();
+  static const _email = 'aalhalabi517@gmail.com';
+
+  /// يفتح تطبيق البريد والرسالة جاهزة؛ الإرسال الفعلي من هناك.
+  Future<void> _send() async {
+    final name = _nameCtrl.text.trim();
+    final message = _messageCtrl.text.trim();
+    if (name.isEmpty || message.isEmpty) {
+      _snack('يرجى كتابة الاسم والرسالة');
+      return;
+    }
+    final subject = Uri.encodeComponent('رسالة من تطبيق دليلك — $name');
+    final body = Uri.encodeComponent(message);
+    var opened = false;
+    try {
+      opened = await launchUrl(
+          Uri.parse('mailto:$_email?subject=$subject&body=$body'));
+    } catch (e) {
+      debugPrint('mailto failed: $e');
+    }
+    if (!opened) {
+      await Clipboard.setData(const ClipboardData(text: _email));
+      _snack('لا يوجد تطبيق بريد. نسخنا لك العنوان: $_email');
+    }
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(text),
+      backgroundColor: kPrimary,
+      behavior: SnackBarBehavior.floating,
+    ));
+  }
 
   @override
   void dispose() {
@@ -503,51 +468,17 @@ class _ContactScreenState extends State<ContactScreen> {
       extendBodyBehindAppBar: true,
       drawer: const AppDrawer(),
       bottomNavigationBar: const BottomNavBar(currentIndex: -1),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: Builder(builder: (ctx) => IconButton(
-          icon: Container(width: 36, height: 36,
-              decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(10)),
-              child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19)),
-          onPressed: () => Scaffold.of(ctx).openDrawer(),
-        )),
-        title: const Text('اتصل بنا',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-                fontWeight: FontWeight.bold, color: Colors.white,
-                shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-        centerTitle: true,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-        ),
-      ),
+      appBar: const AppTopBar(title: 'اتصل بنا'),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Column(children: [
           // hero
           Stack(children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.only(
-                bottomLeft: Radius.circular(40),
-                bottomRight: Radius.circular(40),
-              ),
-              child: Container(
-                width: double.infinity,
-                height: size.height * 0.22,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: isDark
-                        ? [const Color(0xFF0a2218), _kPrimary]
-                        : [_kPrimary, _kPrimaryMid],
-                    begin: Alignment.topLeft, end: Alignment.bottomRight,
-                  ),
-                ),
-                child: CustomPaint(painter: _GenericHeroPainter()),
-              ),
-            ),
+            HeroBackground(
+        height: size.height * 0.22,
+        radius: 40,
+        painter: _GenericHeroPainter(),
+      ),
             SizedBox(
               height: size.height * 0.22,
               child: SafeArea(
@@ -558,17 +489,17 @@ class _ContactScreenState extends State<ContactScreen> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.12),
+                          color: Colors.white.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                           border: Border.all(
-                              color: _kAccent.withOpacity(0.35), width: 1),
+                              color: kAccent.withValues(alpha: 0.35), width: 1),
                         ),
                         child: const Icon(Icons.email_rounded,
-                            color: _kAccentL, size: 28),
+                            color: kAccentLight, size: 28),
                       ),
                       const SizedBox(height: 10),
-                      const Text('aalhalabi517@gmail.com',
-                          style: TextStyle(color: _kAccentL, fontSize: 14,
+                      const Text(_email,
+                          style: TextStyle(color: kAccentLight, fontSize: 14,
                               fontWeight: FontWeight.w700)),
                     ],
                   ),
@@ -589,7 +520,7 @@ class _ContactScreenState extends State<ContactScreen> {
                   color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
                   borderRadius: BorderRadius.circular(22),
                   boxShadow: [BoxShadow(
-                    color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
                     blurRadius: 14, offset: const Offset(0, 4))],
                 ),
                 child: Column(children: [
@@ -615,33 +546,13 @@ class _ContactScreenState extends State<ContactScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: () {
-                        if (_nameCtrl.text.isNotEmpty &&
-                            _messageCtrl.text.isNotEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                            content: const Row(children: [
-                              Icon(Icons.check_circle_rounded,
-                                  color: Colors.white, size: 16),
-                              SizedBox(width: 8),
-                              Text('شكراً لك! سنتواصل معك قريباً'),
-                            ]),
-                            backgroundColor: _kPrimary,
-                            behavior: SnackBarBehavior.floating,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                            margin:
-                                const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                          ));
-                          _nameCtrl.clear();
-                          _messageCtrl.clear();
-                        }
-                      },
+                      onPressed: _send,
                       icon: const Icon(Icons.send_rounded, size: 18),
                       label: const Text('إرسال',
                           style: TextStyle(fontSize: 16,
                               fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _kPrimary,
+                        backgroundColor: kPrimary,
                         foregroundColor: Colors.white,
                         padding:
                             const EdgeInsets.symmetric(vertical: 14),
@@ -682,7 +593,7 @@ class _ContactScreenState extends State<ContactScreen> {
             fontSize: 13),
         filled: true,
         fillColor: isDark
-            ? Colors.white.withOpacity(0.04)
+            ? Colors.white.withValues(alpha: 0.04)
             : Colors.grey[50],
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -696,9 +607,9 @@ class _ContactScreenState extends State<ContactScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: _kPrimary, width: 1.5),
+          borderSide: const BorderSide(color: kPrimary, width: 1.5),
         ),
-        prefixIcon: Icon(icon, color: _kAccent, size: 18),
+        prefixIcon: Icon(icon, color: kAccent, size: 18),
         contentPadding: const EdgeInsets.symmetric(
             horizontal: 14, vertical: 14),
       ),
@@ -713,14 +624,14 @@ class _GenericHeroPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 5; i++) {
       canvas.drawCircle(Offset(size.width, size.height), i * 60.0, p);
     }
     final rng = Random(33);
-    final dp  = Paint()..color = Colors.white.withOpacity(0.06);
+    final dp  = Paint()..color = Colors.white.withValues(alpha: 0.06);
     for (int i = 0; i < 15; i++) {
       canvas.drawCircle(
         Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height),

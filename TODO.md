@@ -1,1 +1,0 @@
-- [x] 2. Edit android/app/src/main/AndroidManifest.xml to add overriding AD_SERVICES_CONFIG property

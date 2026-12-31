@@ -6,14 +6,13 @@ import '../models/models.dart';
 import '../services/azkar_api.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
+import '../services/share_service.dart';
 
 // ─────────────────────────────────────────────
 //  Constants
 // ─────────────────────────────────────────────
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 // ─────────────────────────────────────────────
 //  Tab metadata
@@ -92,7 +91,7 @@ class _AzkarScreenState extends State<AzkarScreen>
     final text = '${zikr.text}\n(${zikr.count} مرة)'
         '${zikr.reference != null ? '\n[${zikr.reference}]' : ''}';
     Clipboard.setData(ClipboardData(text: text));
-    _showSnack('تم نسخ الذكر', _kPrimary, Icons.check_circle_rounded);
+    _showSnack('تم نسخ الذكر', kPrimary, Icons.check_circle_rounded);
   }
 
   void _shareZikr(Zikr zikr) {
@@ -101,8 +100,7 @@ class _AzkarScreenState extends State<AzkarScreen>
         '${zikr.reference != null ? '\n📚 المرجع: ${zikr.reference}' : ''}'
         '${zikr.benefit != null ? '\n✨ الفائدة: ${zikr.benefit}' : ''}'
         '\n\nمن تطبيق دليلك 🌙';
-    Clipboard.setData(ClipboardData(text: text));
-    _showSnack('تم نسخ الذكر للمشاركة', _kAccent, Icons.share_rounded);
+    ShareService.shareText(text);
   }
 
   void _showSnack(String msg, Color bg, IconData icon) {
@@ -138,7 +136,7 @@ class _AzkarScreenState extends State<AzkarScreen>
         backgroundColor:
             isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
         extendBodyBehindAppBar: true,
-        appBar: _buildAppBar(isDark),
+        appBar: _buildAppBar(),
         drawer: const AppDrawer(),
         bottomNavigationBar: const BottomNavBar(currentIndex: 3),
         body: Column(children: [
@@ -163,26 +161,9 @@ class _AzkarScreenState extends State<AzkarScreen>
   }
 
   // ─── AppBar ───────────────────────────────────
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: Builder(builder: (ctx) => IconButton(
-        icon: Container(
-          width: 36, height: 36,
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.18),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19),
-        ),
-        onPressed: () => Scaffold.of(ctx).openDrawer(),
-      )),
-      title: const Text('الأذكار اليومية',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-              fontWeight: FontWeight.bold, color: Colors.white,
-              shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar() {
+    return AppTopBar(
+      title: 'الأذكار اليومية',
     );
   }
 
@@ -196,7 +177,7 @@ class _AzkarScreenState extends State<AzkarScreen>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: isDark
-              ? [meta.colors[0].withOpacity(0.85), meta.colors[1].withOpacity(0.7)]
+              ? [meta.colors[0].withValues(alpha: 0.85), meta.colors[1].withValues(alpha: 0.7)]
               : [meta.colors[0], meta.colors[1]],
           begin: Alignment.topLeft, end: Alignment.bottomRight,
         ),
@@ -227,12 +208,12 @@ class _AzkarScreenState extends State<AzkarScreen>
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.15),
+                      color: Colors.white.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                          color: _kAccent.withOpacity(0.35), width: 1),
+                          color: kAccent.withValues(alpha: 0.35), width: 1),
                     ),
-                    child: Icon(meta.icon, color: _kAccentL, size: 20),
+                    child: Icon(meta.icon, color: kAccentLight, size: 20),
                   ),
                   const SizedBox(width: 14),
                   Column(crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,7 +278,7 @@ class _AzkarScreenState extends State<AzkarScreen>
                         width: 1),
                 boxShadow: isActive
                     ? [BoxShadow(
-                        color: tab.colors[0].withOpacity(0.35),
+                        color: tab.colors[0].withValues(alpha: 0.35),
                         blurRadius: 10, offset: const Offset(0, 3))]
                     : null,
               ),
@@ -330,9 +311,9 @@ class _AzkarScreenState extends State<AzkarScreen>
       Container(
         width: 56, height: 56,
         decoration: BoxDecoration(
-          color: meta.colors[0].withOpacity(0.1),
+          color: meta.colors[0].withValues(alpha: 0.1),
           shape: BoxShape.circle,
-          border: Border.all(color: _kAccent.withOpacity(0.3), width: 1.5),
+          border: Border.all(color: kAccent.withValues(alpha: 0.3), width: 1.5),
         ),
         child: Center(child: CircularProgressIndicator(
             color: meta.colors[0], strokeWidth: 2.5)),
@@ -403,7 +384,7 @@ class _ZikrCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.2 : 0.055),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.055),
             blurRadius: 16, offset: const Offset(0, 5)),
         ],
       ),
@@ -429,10 +410,10 @@ class _ZikrCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: accent.withOpacity(0.1),
+                  color: accent.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: accent.withOpacity(0.25), width: 1),
+                      color: accent.withValues(alpha: 0.25), width: 1),
                 ),
                 child: Text('${index + 1}',
                     style: TextStyle(
@@ -447,7 +428,7 @@ class _ZikrCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
-                  color: accent.withOpacity(0.1),
+                  color: accent.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -514,14 +495,14 @@ class _ZikrCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                 decoration: BoxDecoration(
-                  color: _kAccent.withOpacity(isDark ? 0.08 : 0.06),
+                  color: kAccent.withValues(alpha: isDark ? 0.08 : 0.06),
                   borderRadius: BorderRadius.circular(14),
                   border: Border(
-                    right: BorderSide(color: _kAccent, width: 3.5)),
+                    right: BorderSide(color: kAccent, width: 3.5)),
                 ),
                 child: Text(zikr.benefit!,
                     style: const TextStyle(
-                      color: _kAccent,
+                      color: kAccent,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       height: 1.6,
@@ -538,7 +519,7 @@ class _ZikrCard extends StatelessWidget {
               _ActionBtn(
                 icon: Icons.share_rounded,
                 label: 'مشاركة',
-                color: _kAccent,
+                color: kAccent,
                 onTap: onShare,
                 isDark: isDark,
               ),
@@ -574,9 +555,9 @@ class _ActionBtn extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: color.withOpacity(isDark ? 0.15 : 0.08),
+          color: color.withValues(alpha: isDark ? 0.15 : 0.08),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.25), width: 1),
+          border: Border.all(color: color.withValues(alpha: 0.25), width: 1),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 14, color: color),
@@ -596,14 +577,14 @@ class _HeroBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 4; i++) {
       canvas.drawCircle(Offset(size.width, 0), i * 60.0, paint);
     }
     final paint2 = Paint()
-      ..color = Colors.white.withOpacity(0.03)
+      ..color = Colors.white.withValues(alpha: 0.03)
       ..strokeWidth = 1;
     final rng = Random(77);
     for (int i = 0; i < 20; i++) {

@@ -3,9 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'home_screen.dart';
+import '../theme/app_colors.dart';
 
 // ─────────────────────────────────────────────
 //  Constants
@@ -14,7 +13,6 @@ const _kBg0    = Color(0xFF03090a);
 const _kBg1    = Color(0xFF061511);
 const _kBg2    = Color(0xFF0d2a1c);
 const _kBg3    = Color(0xFF1b4332);
-const _kAccent = Color(0xFFC5A059);
 const _kGold1  = Color(0xFFd4a84b);
 const _kGold2  = Color(0xFFFFE082);
 
@@ -154,17 +152,11 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _initializeApp() async {
-    final minTime = Future.delayed(const Duration(seconds: 5));
+    // مدة تكفي لاكتمال حركة الشعار والنص (2.6 ثانية)
+    final minTime = Future.delayed(const Duration(milliseconds: 2800));
     try {
-      final connectivity = await Connectivity().checkConnectivity();
-      final isOffline = connectivity == ConnectivityResult.none;
-      if (!isOffline) {
-        await Firebase.initializeApp()
-            .timeout(const Duration(seconds: 4));
-      }
-      final prefs = await SharedPreferences.getInstance();
-      final isFirst = prefs.getBool('is_first_launch') ?? true;
-      if (isFirst) await prefs.setBool('is_first_launch', false);
+      // محلية ولا تحتاج إنترنت
+      await Firebase.initializeApp().timeout(const Duration(seconds: 4));
     } catch (e) {
       debugPrint('Splash init error: $e');
     }
@@ -182,9 +174,9 @@ class _SplashScreenState extends State<SplashScreen>
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const HomeScreen(),
+        pageBuilder: (_, _, _) => const HomeScreen(),
         transitionDuration: const Duration(milliseconds: 400),
-        transitionsBuilder: (_, anim, __, child) => FadeTransition(
+        transitionsBuilder: (_, anim, _, child) => FadeTransition(
           opacity:
               CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
           child: child,
@@ -354,8 +346,8 @@ class _SplashScreenState extends State<SplashScreen>
           shape: BoxShape.circle,
           gradient: RadialGradient(
             colors: [
-              _kBg3.withOpacity(0.18),
-              _kBg3.withOpacity(0.06),
+              _kBg3.withValues(alpha: 0.18),
+              _kBg3.withValues(alpha: 0.06),
               Colors.transparent,
             ],
           ),
@@ -400,7 +392,7 @@ class _SplashScreenState extends State<SplashScreen>
               width: 5, height: 5,
               margin: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: _kAccent.withOpacity(0.6),
+                color: kAccent.withValues(alpha: 0.6),
                 shape: BoxShape.circle,
               ),
             ),
@@ -413,7 +405,7 @@ class _SplashScreenState extends State<SplashScreen>
           style: TextStyle(
             fontFamily: 'Amiri',
             fontSize: 20,
-            color: _kAccent,
+            color: kAccent,
             height: 1.9,
             letterSpacing: 1,
           ),
@@ -428,7 +420,7 @@ class _SplashScreenState extends State<SplashScreen>
               width: 5, height: 5,
               margin: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: _kAccent.withOpacity(0.6),
+                color: kAccent.withValues(alpha: 0.6),
                 shape: BoxShape.circle,
               ),
             ),
@@ -444,7 +436,7 @@ class _SplashScreenState extends State<SplashScreen>
         height: 1,
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Colors.transparent, _kAccent.withOpacity(0.5), Colors.transparent],
+            colors: [Colors.transparent, kAccent.withValues(alpha: 0.5), Colors.transparent],
           ),
         ),
       );
@@ -462,8 +454,8 @@ class _SplashScreenState extends State<SplashScreen>
             shape: BoxShape.circle,
             gradient: RadialGradient(
               colors: [
-                _kAccent.withOpacity(0.18 * glow),
-                _kAccent.withOpacity(0.06 * glow),
+                kAccent.withValues(alpha: 0.18 * glow),
+                kAccent.withValues(alpha: 0.06 * glow),
                 Colors.transparent,
               ],
             ),
@@ -477,7 +469,7 @@ class _SplashScreenState extends State<SplashScreen>
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             border: Border.all(
-              color: _kAccent.withOpacity(0.18),
+              color: kAccent.withValues(alpha: 0.18),
               width: 1,
             ),
           ),
@@ -501,17 +493,17 @@ class _SplashScreenState extends State<SplashScreen>
               stops: [0.0, 0.6, 1.0],
             ),
             border: Border.all(
-              color: _kAccent.withOpacity(0.55),
+              color: kAccent.withValues(alpha: 0.55),
               width: 1.8,
             ),
             boxShadow: [
               BoxShadow(
-                color: _kAccent.withOpacity(0.28 * glow),
+                color: kAccent.withValues(alpha: 0.28 * glow),
                 blurRadius: 50,
                 spreadRadius: 6,
               ),
               BoxShadow(
-                color: _kBg3.withOpacity(0.6),
+                color: _kBg3.withValues(alpha: 0.6),
                 blurRadius: 20,
                 spreadRadius: 2,
               ),
@@ -524,7 +516,7 @@ class _SplashScreenState extends State<SplashScreen>
               const Icon(
                 Icons.mosque_rounded,
                 size: 68,
-                color: _kAccent,
+                color: kAccent,
               ),
               // shimmer overlay clipped to icon area
               ClipOval(
@@ -567,8 +559,8 @@ class _SplashScreenState extends State<SplashScreen>
               letterSpacing: 6,
               height: 1,
               shadows: [
-                Shadow(color: _kAccent, blurRadius: 30),
-                Shadow(color: _kAccent, blurRadius: 60),
+                Shadow(color: kAccent, blurRadius: 30),
+                Shadow(color: kAccent, blurRadius: 60),
               ],
             ),
           ),
@@ -588,15 +580,15 @@ class _SplashScreenState extends State<SplashScreen>
                 children: [
                   Container(width: 4, height: 4,
                       decoration: const BoxDecoration(
-                          color: _kAccent, shape: BoxShape.circle)),
+                          color: kAccent, shape: BoxShape.circle)),
                   const SizedBox(width: 6),
                   Container(width: 6, height: 6,
                       decoration: const BoxDecoration(
-                          color: _kAccent, shape: BoxShape.circle)),
+                          color: kAccent, shape: BoxShape.circle)),
                   const SizedBox(width: 6),
                   Container(width: 4, height: 4,
                       decoration: const BoxDecoration(
-                          color: _kAccent, shape: BoxShape.circle)),
+                          color: kAccent, shape: BoxShape.circle)),
                 ],
               ),
             ),
@@ -612,13 +604,13 @@ class _SplashScreenState extends State<SplashScreen>
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                _kAccent.withOpacity(0.1),
-                _kBg3.withOpacity(0.2),
-                _kAccent.withOpacity(0.1),
+                kAccent.withValues(alpha: 0.1),
+                _kBg3.withValues(alpha: 0.2),
+                kAccent.withValues(alpha: 0.1),
               ],
             ),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: _kAccent.withOpacity(0.22), width: 1),
+            border: Border.all(color: kAccent.withValues(alpha: 0.22), width: 1),
           ),
           child: const Text(
             'تطبيقك الإسلامي الشامل',
@@ -650,7 +642,7 @@ class _SplashScreenState extends State<SplashScreen>
           style: TextStyle(
             fontFamily: 'Cairo',
             fontSize: 12,
-            color: Colors.white.withOpacity(0.35),
+            color: Colors.white.withValues(alpha: 0.35),
             letterSpacing: 2.5,
           ),
         ),
@@ -695,12 +687,12 @@ class _StarfieldPainter extends CustomPainter {
       final blink = (sin((t + s.phase) * 2 * pi) * 0.5 + 0.5);
       final baseColor = s.gold
           ? Color.lerp(
-              _kAccent.withOpacity(0.1),
-              _kAccent.withOpacity(0.75),
+              kAccent.withValues(alpha: 0.1),
+              kAccent.withValues(alpha: 0.75),
               blink)!
           : Color.lerp(
-              Colors.white.withOpacity(0.05),
-              Colors.white.withOpacity(0.65),
+              Colors.white.withValues(alpha: 0.05),
+              Colors.white.withValues(alpha: 0.65),
               blink)!;
 
       // draw glow for bigger stars
@@ -709,7 +701,7 @@ class _StarfieldPainter extends CustomPainter {
           Offset(s.x * size.width, s.y * size.height),
           s.r * 2.5,
           Paint()
-            ..color = baseColor.withOpacity(baseColor.opacity * 0.3)
+            ..color = baseColor.withValues(alpha: baseColor.a * 0.3)
             ..maskFilter =
                 const MaskFilter.blur(BlurStyle.normal, 3),
         );
@@ -744,7 +736,7 @@ class _RipplePainter extends CustomPainter {
         center,
         radius,
         Paint()
-          ..color = _kAccent.withOpacity(opacity)
+          ..color = kAccent.withValues(alpha: opacity)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.2,
       );
@@ -771,7 +763,7 @@ class _CrescentPainter extends CustomPainter {
       Offset(cx, cy),
       r * 0.88,
       Paint()
-        ..color = _kAccent.withOpacity(glow * 0.28)
+        ..color = kAccent.withValues(alpha: glow * 0.28)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
     );
 
@@ -780,7 +772,7 @@ class _CrescentPainter extends CustomPainter {
       Offset(cx, cy),
       r * 0.6,
       Paint()
-        ..color = _kGold2.withOpacity(glow * 0.15)
+        ..color = _kGold2.withValues(alpha: glow * 0.15)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
     );
 
@@ -801,8 +793,8 @@ class _CrescentPainter extends CustomPainter {
       Paint()
         ..shader = LinearGradient(
           colors: [
-            _kGold2.withOpacity(0.9 * glow),
-            _kAccent.withOpacity(0.8 * glow),
+            _kGold2.withValues(alpha: 0.9 * glow),
+            kAccent.withValues(alpha: 0.8 * glow),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -814,7 +806,7 @@ class _CrescentPainter extends CustomPainter {
     canvas.drawPath(
       crescent,
       Paint()
-        ..color = Colors.white.withOpacity(0.3 * glow)
+        ..color = Colors.white.withValues(alpha: 0.3 * glow)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
@@ -826,14 +818,14 @@ class _CrescentPainter extends CustomPainter {
       Offset(starX, starY),
       2.5,
       Paint()
-        ..color = Colors.white.withOpacity(0.7 * glow)
+        ..color = Colors.white.withValues(alpha: 0.7 * glow)
         ..maskFilter =
             const MaskFilter.blur(BlurStyle.normal, 3),
     );
     canvas.drawCircle(
       Offset(starX, starY),
       1.4,
-      Paint()..color = Colors.white.withOpacity(0.9 * glow),
+      Paint()..color = Colors.white.withValues(alpha: 0.9 * glow),
     );
   }
 
@@ -850,7 +842,7 @@ class _DashedRingPainter extends CustomPainter {
     const dashCount = 36;
     const dashLen   = 0.08;
     final paint = Paint()
-      ..color = _kAccent.withOpacity(0.22)
+      ..color = kAccent.withValues(alpha: 0.22)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
       ..strokeCap = StrokeCap.round;
@@ -888,9 +880,9 @@ class _ShimmerPainter extends CustomPainter {
           end:   Alignment(pos + 0.6, 1),
           colors: [
             Colors.transparent,
-            Colors.white.withOpacity(0.07),
-            Colors.white.withOpacity(0.12),
-            Colors.white.withOpacity(0.07),
+            Colors.white.withValues(alpha: 0.07),
+            Colors.white.withValues(alpha: 0.12),
+            Colors.white.withValues(alpha: 0.07),
             Colors.transparent,
           ],
           stops: const [0.0, 0.3, 0.5, 0.7, 1.0],
@@ -912,10 +904,10 @@ class _ConstellationPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = _kAccent.withOpacity(0.35)
+      ..color = kAccent.withValues(alpha: 0.35)
       ..strokeWidth = 0.6;
 
-    final dotPaint = Paint()..color = _kAccent.withOpacity(0.5);
+    final dotPaint = Paint()..color = kAccent.withValues(alpha: 0.5);
 
     // connect nearby points
     for (int i = 0; i < _pts.length; i++) {
@@ -952,7 +944,7 @@ class _ArcLoaderPainter extends CustomPainter {
     canvas.drawCircle(
         center, radius,
         Paint()
-          ..color = Colors.white.withOpacity(0.07)
+          ..color = Colors.white.withValues(alpha: 0.07)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5);
 
@@ -980,7 +972,7 @@ class _ArcLoaderPainter extends CustomPainter {
     final dotY = center.dy + radius * sin(dotAngle);
     canvas.drawCircle(Offset(dotX, dotY), 5,
         Paint()
-          ..color = _kGold2.withOpacity(0.5)
+          ..color = _kGold2.withValues(alpha: 0.5)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
     canvas.drawCircle(Offset(dotX, dotY), 2.8,
         Paint()..color = Colors.white);
@@ -998,7 +990,7 @@ class _BottomArchPainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end:   Alignment.bottomCenter,
-        colors: [Colors.transparent, _kAccent.withOpacity(0.055)],
+        colors: [Colors.transparent, kAccent.withValues(alpha: 0.055)],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
 
     final path = Path()
@@ -1019,7 +1011,7 @@ class _BottomArchPainter extends CustomPainter {
             size.width / 2, size.height * 0.03,
             size.width * 0.9, size.height * 0.52),
       Paint()
-        ..color = _kAccent.withOpacity(0.18)
+        ..color = kAccent.withValues(alpha: 0.18)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );

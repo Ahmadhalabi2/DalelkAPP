@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'screens/splash_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/quran_screen.dart';
@@ -19,43 +18,11 @@ import 'screens/quran_tracker_screen.dart';
 import 'screens/quran_search_screen.dart';
 import 'services/theme_service.dart';
 import 'services/quran_audio_service.dart';
+import 'services/notification_service.dart';
 import 'services/review_service.dart';
 
-// ===== Background message handler =====
-// يعمل خارج الـ app (isolate منفصل) — يجب أن يكون top-level function
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // فلتر الكلمات الدالة على الإعلانات
-  const adKeywords = [
-    'kfc', 'offer', 'عرض', 'خصم', 'sale', 'buy', 'discount',
-    'promo', 'deal', 'win', 'prize', 'اشتر', 'تخفيض',
-  ];
-
-  final title = (message.notification?.title ?? '').toLowerCase();
-  final body  = (message.notification?.body  ?? '').toLowerCase();
-  final data  = message.data;
-
-  // رفض الرسائل من مصادر غير معروفة
-  if (data.containsKey('source') && data['source'] != 'dalelk') {
-    debugPrint('🚫 BG message blocked: unknown source');
-    return;
-  }
-
-  for (final kw in adKeywords) {
-    if (title.contains(kw) || body.contains(kw)) {
-      debugPrint('🚫 BG message blocked: ad keyword "$kw"');
-      return;
-    }
-  }
-
-  debugPrint('✅ BG message allowed: ${message.notification?.title}');
-}
-
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // تسجيل background handler قبل أي شيء آخر
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   // تثبيت الاتجاه الرأسي
   SystemChrome.setPreferredOrientations([
@@ -84,6 +51,7 @@ class DalelkApp extends StatelessWidget {
     final themeService = context.watch<ThemeService>();
     return MaterialApp(
       title: 'دليلك',
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: ThemeService.lightTheme,
       darkTheme: ThemeService.darkTheme,
@@ -136,10 +104,10 @@ class DalelkApp extends StatelessWidget {
   /// انتقال سريع 220ms مع fade بدل الـ default 300ms
   static PageRouteBuilder _smoothRoute(Widget page) {
     return PageRouteBuilder(
-      pageBuilder: (_, __, ___) => page,
+      pageBuilder: (_, _, _) => page,
       transitionDuration: const Duration(milliseconds: 220),
       reverseTransitionDuration: const Duration(milliseconds: 180),
-      transitionsBuilder: (_, animation, __, child) => FadeTransition(
+      transitionsBuilder: (_, animation, _, child) => FadeTransition(
         opacity: CurvedAnimation(
             parent: animation, curve: Curves.easeOut),
         child: child,

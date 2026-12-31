@@ -3,11 +3,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
+import '../widgets/hero_background.dart';
 
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 class QuranTrackerScreen extends StatefulWidget {
   const QuranTrackerScreen({super.key});
@@ -81,7 +80,6 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
   }
 
   int    get _completedCount => _juzCompleted.where((v) => v).length;
-  double get _progress       => _completedCount / 30;
 
   void _toggleJuz(int idx) {
     HapticFeedback.selectionClick();
@@ -112,7 +110,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
               _save();
               Navigator.pop(context);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: _kPrimary,
+            style: ElevatedButton.styleFrom(backgroundColor: kPrimary,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12))),
@@ -133,10 +131,10 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
         child: Container(
           padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [_kPrimary, _kPrimaryMid],
+            gradient: const LinearGradient(colors: [kPrimary, kPrimaryMid],
                 begin: Alignment.topLeft, end: Alignment.bottomRight),
             borderRadius: BorderRadius.circular(24),
-            boxShadow: [BoxShadow(color: _kPrimary.withOpacity(0.5),
+            boxShadow: [BoxShadow(color: kPrimary.withValues(alpha: 0.5),
                 blurRadius: 24)],
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -148,12 +146,12 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
                 textAlign: TextAlign.center),
             const SizedBox(height: 10),
             Text('مجموع الختمات: $_totalKhatmat',
-                style: const TextStyle(color: _kAccentL,
+                style: const TextStyle(color: kAccentLight,
                     fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: () { Navigator.pop(context); _resetProgress(); },
-              style: ElevatedButton.styleFrom(backgroundColor: _kAccent,
+              style: ElevatedButton.styleFrom(backgroundColor: kAccent,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
@@ -186,7 +184,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
         backgroundColor:
             isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
         extendBodyBehindAppBar: true,
-        appBar: _buildAppBar(isDark),
+        appBar: _buildAppBar(),
         body: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
@@ -239,67 +237,22 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
     );
   }
 
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: IconButton(
-        icon: Container(
-          width: 36, height: 36,
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.18),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: Colors.white, size: 17),
-        ),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: const Text('تتبع الختمات',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-              fontWeight: FontWeight.bold, color: Colors.white,
-              shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar() {
+    return AppTopBar(
+      title: 'تتبع الختمات',
+      showBack: true,
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: IconButton(
-            icon: Container(
-              width: 36, height: 36,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.refresh_rounded,
-                  color: Colors.white, size: 19),
-            ),
-            onPressed: _resetProgress,
-          ),
-        ),
+        TopBarButton(icon: Icons.refresh_rounded, onPressed: _resetProgress),
       ],
     );
   }
 
   Widget _buildHero(bool isDark, Size size) {
     return Stack(children: [
-      ClipRRect(
-        borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(44),
-          bottomRight: Radius.circular(44),
-        ),
-        child: Container(
-          width: double.infinity,
-          height: size.height * 0.3,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: isDark
-                  ? [const Color(0xFF0a2218), _kPrimary]
-                  : [_kPrimary, _kPrimaryMid],
-              begin: Alignment.topLeft, end: Alignment.bottomRight,
-            ),
-          ),
-          child: CustomPaint(painter: _TrackerBgPainter()),
-        ),
+      HeroBackground(
+        height: size.height * 0.3,
+        radius: 44,
+        painter: _TrackerBgPainter(),
       ),
       SizedBox(
         height: size.height * 0.3,
@@ -312,7 +265,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
                 // progress ring
                 AnimatedBuilder(
                   animation: _progressAnim,
-                  builder: (_, __) => Row(
+                  builder: (_, _) => Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       SizedBox(
@@ -347,7 +300,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
                                 fontFamily: 'Cairo')),
                         const SizedBox(height: 4),
                         Text('الختمات: $_totalKhatmat',
-                            style: const TextStyle(color: _kAccentL,
+                            style: const TextStyle(color: kAccentLight,
                                 fontSize: 13, fontWeight: FontWeight.w700)),
                         if (_startDate.isNotEmpty) ...[
                           const SizedBox(height: 2),
@@ -375,7 +328,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
       const SizedBox(width: 10),
       _statCard('$remaining', 'متبقي', Colors.orange, isDark),
       const SizedBox(width: 10),
-      _statCard('$daysNeeded', 'يوم متوقع', _kPrimary, isDark),
+      _statCard('$daysNeeded', 'يوم متوقع', kPrimary, isDark),
     ]);
   }
 
@@ -387,7 +340,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
           color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
             blurRadius: 10, offset: const Offset(0, 3))],
         ),
         child: Column(children: [
@@ -408,18 +361,18 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
         color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [BoxShadow(
-          color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
           blurRadius: 10, offset: const Offset(0, 3))],
       ),
       child: Row(children: [
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: _kAccent.withOpacity(0.1),
+            color: kAccent.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
           child: const Icon(Icons.track_changes_rounded,
-              color: _kAccent, size: 18),
+              color: kAccent, size: 18),
         ),
         const SizedBox(width: 12),
         Expanded(child: Text('هدفي اليومي',
@@ -433,18 +386,18 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
           child: Container(
             width: 34, height: 34,
             decoration: BoxDecoration(
-              color: _kPrimary.withOpacity(0.1),
+              color: kPrimary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(Icons.remove_rounded,
-                color: _dailyGoal > 1 ? _kPrimary : Colors.grey, size: 18),
+                color: _dailyGoal > 1 ? kPrimary : Colors.grey, size: 18),
           ),
         ),
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 8),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
           decoration: BoxDecoration(
-            color: _kPrimary,
+            color: kPrimary,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text('$_dailyGoal جزء',
@@ -459,11 +412,11 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
           child: Container(
             width: 34, height: 34,
             decoration: BoxDecoration(
-              color: _kPrimary.withOpacity(0.1),
+              color: kPrimary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(Icons.add_rounded,
-                color: _dailyGoal < 5 ? _kPrimary : Colors.grey, size: 18),
+                color: _dailyGoal < 5 ? kPrimary : Colors.grey, size: 18),
           ),
         ),
       ]),
@@ -476,7 +429,7 @@ class _QuranTrackerScreenState extends State<QuranTrackerScreen>
         width: 4, height: 18,
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [_kAccent, _kAccentL],
+            colors: [kAccent, kAccentLight],
             begin: Alignment.topCenter, end: Alignment.bottomCenter,
           ),
           borderRadius: BorderRadius.circular(4),
@@ -512,7 +465,7 @@ class _JuzTile extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: done
               ? const LinearGradient(
-                  colors: [_kPrimary, _kPrimaryMid],
+                  colors: [kPrimary, kPrimaryMid],
                   begin: Alignment.topLeft, end: Alignment.bottomRight)
               : null,
           color: done ? null
@@ -522,14 +475,14 @@ class _JuzTile extends StatelessWidget {
             color: isDark ? Colors.grey[800]! : Colors.grey[200]!,
             width: 1),
           boxShadow: done ? [BoxShadow(
-            color: _kPrimary.withOpacity(0.3),
+            color: kPrimary.withValues(alpha: 0.3),
             blurRadius: 8, offset: const Offset(0, 3))] : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             done
-                ? const Icon(Icons.check_rounded, color: _kAccentL, size: 18)
+                ? const Icon(Icons.check_rounded, color: kAccentLight, size: 18)
                 : Text('${idx + 1}',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800,
                         fontFamily: 'Cairo',
@@ -559,7 +512,7 @@ class _ProgressRingPainter extends CustomPainter {
 
     canvas.drawCircle(center, r,
         Paint()
-          ..color = Colors.white.withOpacity(0.12)
+          ..color = Colors.white.withValues(alpha: 0.12)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 8);
 
@@ -571,7 +524,7 @@ class _ProgressRingPainter extends CustomPainter {
         ..shader = SweepGradient(
           startAngle: -pi / 2,
           endAngle: -pi / 2 + 2 * pi * progress,
-          colors: const [_kAccent, _kAccentL, _kAccent],
+          colors: const [kAccent, kAccentLight, kAccent],
         ).createShader(Rect.fromCircle(center: center, radius: r))
         ..style = PaintingStyle.stroke
         ..strokeWidth = 8
@@ -586,7 +539,7 @@ class _TrackerBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 5; i++) {

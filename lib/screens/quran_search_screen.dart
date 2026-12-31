@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/quran_api.dart';
+import '../theme/app_colors.dart';
+import '../utils/arabic_text.dart';
 
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 class QuranSearchScreen extends StatefulWidget {
   const QuranSearchScreen({super.key});
@@ -23,14 +21,7 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
   bool              _hasSearched  = false;
   Map<int, List<Ayah>> _allPages  = {};
   bool              _pagesLoaded  = false;
-
-  String _normalizeArabic(String t) {
-    t = t.replaceAll(RegExp(r'[\u064B-\u0652]'), '');
-    t = t.replaceAll(RegExp(r'[أإآ]'), 'ا');
-    t = t.replaceAll('ة', 'ه');
-    t = t.replaceAll('ى', 'ي');
-    return t.trim();
-  }
+  final _folded = <Ayah, FoldedText>{};
 
   Future<void> _loadPages() async {
     if (_pagesLoaded) return;
@@ -43,15 +34,20 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
   }
 
   Future<void> _search(String query) async {
-    if (query.trim().length < 2) return;
+    final q = arabicQuery(query);
+    if (q == null || query.trim().length < 2) {
+      setState(() => _isLoading = false);
+      return;
+    }
     await _loadPages();
-    final q       = _normalizeArabic(query.trim());
     final results = <_AyahResult>[];
     for (final entry in _allPages.entries) {
       for (final ayah in entry.value) {
-        if (_normalizeArabic(ayah.text).contains(q)) {
+        final folded = _folded[ayah] ??= FoldedText(ayah.text);
+        if (folded.contains(q)) {
           results.add(_AyahResult(
-              ayah: ayah, page: entry.key, query: query.trim()));
+              ayah: ayah, page: entry.key,
+              match: folded.firstMatch(q)));
         }
       }
     }
@@ -106,11 +102,11 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
     return Container(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [_kPrimary, _kPrimaryMid],
+          colors: [kPrimary, kPrimaryMid],
           begin: Alignment.topLeft, end: Alignment.bottomRight,
         ),
         boxShadow: [
-          BoxShadow(color: _kPrimary.withOpacity(0.3),
+          BoxShadow(color: kPrimary.withValues(alpha: 0.3),
               blurRadius: 16, offset: const Offset(0, 4)),
         ],
       ),
@@ -125,7 +121,7 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
               child: Container(
                 width: 38, height: 38,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
+                  color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(Icons.arrow_back_ios_new_rounded,
@@ -140,10 +136,10 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
               child: Container(
                 height: 42,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.12),
+                  color: Colors.white.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                      color: _kAccent.withOpacity(0.3), width: 1),
+                      color: kAccent.withValues(alpha: 0.3), width: 1),
                 ),
                 child: TextField(
                   controller: _ctrl,
@@ -197,10 +193,10 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                      colors: [_kAccent, _kAccentL]),
+                      colors: [kAccent, kAccentLight]),
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [BoxShadow(
-                      color: _kAccent.withOpacity(0.35), blurRadius: 8)],
+                      color: kAccent.withValues(alpha: 0.35), blurRadius: 8)],
                 ),
                 child: const Center(
                   child: Text('بحث',
@@ -223,11 +219,11 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
           width: 56, height: 56,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: _kPrimary.withOpacity(0.1),
-            border: Border.all(color: _kAccent.withOpacity(0.3), width: 1.5),
+            color: kPrimary.withValues(alpha: 0.1),
+            border: Border.all(color: kAccent.withValues(alpha: 0.3), width: 1.5),
           ),
           child: const Center(child: CircularProgressIndicator(
-              color: _kAccent, strokeWidth: 2.5)),
+              color: kAccent, strokeWidth: 2.5)),
         ),
         const SizedBox(height: 16),
         Text(!_pagesLoaded ? 'جاري تحميل القرآن...' : 'جاري البحث...',
@@ -242,11 +238,11 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
         Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: _kPrimary.withOpacity(isDark ? 0.15 : 0.06),
+            color: kPrimary.withValues(alpha: isDark ? 0.15 : 0.06),
             shape: BoxShape.circle,
           ),
           child: const Icon(Icons.search_rounded,
-              size: 48, color: _kAccent),
+              size: 48, color: kAccent),
         ),
         const SizedBox(height: 20),
         const Text('ابحث عن أي آية',
@@ -279,7 +275,7 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
-                color: _kPrimary, borderRadius: BorderRadius.circular(20)),
+                color: kPrimary, borderRadius: BorderRadius.circular(20)),
             child: Text('${_results.length} نتيجة',
                 style: const TextStyle(color: Colors.white,
                     fontSize: 12, fontWeight: FontWeight.bold)),
@@ -328,7 +324,7 @@ class _ResultCard extends StatelessWidget {
           color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.2 : 0.055),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.055),
             blurRadius: 10, offset: const Offset(0, 3))],
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,7 +333,7 @@ class _ResultCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
-              color: _kPrimary.withOpacity(isDark ? 0.25 : 0.06),
+              color: kPrimary.withValues(alpha: isDark ? 0.25 : 0.06),
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(18)),
             ),
@@ -348,18 +344,18 @@ class _ResultCard extends StatelessWidget {
                   'سورة ${Ayah.getSurahName(result.ayah.surahNumber)}'
                   ' • آية ${result.ayah.numberInSurah}',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.grey[300] : _kPrimary),
+                      color: isDark ? Colors.grey[300] : kPrimary),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 9, vertical: 3),
                   decoration: BoxDecoration(
-                    color: _kAccent.withOpacity(0.12),
+                    color: kAccent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text('ص ${result.page}',
                       style: const TextStyle(fontSize: 11,
-                          color: _kAccent, fontWeight: FontWeight.w700)),
+                          color: kAccent, fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
@@ -370,7 +366,7 @@ class _ResultCard extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: _HighlightedText(
                 text: result.ayah.text,
-                query: result.query,
+                match: result.match,
                 isDark: isDark),
           ),
         ]),
@@ -381,26 +377,15 @@ class _ResultCard extends StatelessWidget {
 
 class _HighlightedText extends StatelessWidget {
   final String text;
-  final String query;
+  final (int, int)? match;
   final bool isDark;
   const _HighlightedText(
-      {required this.text, required this.query, required this.isDark});
-
-  String _normalize(String t) {
-    t = t.replaceAll(RegExp(r'[\u064B-\u0652]'), '');
-    t = t.replaceAll(RegExp(r'[أإآ]'), 'ا');
-    t = t.replaceAll('ة', 'ه');
-    t = t.replaceAll('ى', 'ي');
-    return t.trim();
-  }
+      {required this.text, required this.match, required this.isDark});
 
   @override
   Widget build(BuildContext context) {
-    final normText  = _normalize(text);
-    final normQuery = _normalize(query);
-    final idx       = normText.indexOf(normQuery);
-
-    if (idx == -1) {
+    final m = match;
+    if (m == null) {
       return Text(text,
           textDirection: TextDirection.rtl,
           style: TextStyle(fontFamily: 'Amiri', fontSize: 18,
@@ -408,8 +393,7 @@ class _HighlightedText extends StatelessWidget {
               color: isDark ? Colors.white : const Color(0xFF1A1A2E)));
     }
 
-    int origIdx = idx;
-    int origEnd = (origIdx + normQuery.length).clamp(0, text.length);
+    final (origIdx, origEnd) = m;
 
     return RichText(
       textDirection: TextDirection.rtl,
@@ -422,9 +406,9 @@ class _HighlightedText extends StatelessWidget {
             text: text.substring(origIdx, origEnd),
             style: TextStyle(
               backgroundColor: isDark
-                  ? _kAccent.withOpacity(0.25)
+                  ? kAccent.withValues(alpha: 0.25)
                   : const Color(0xFFFFF3CD),
-              color: isDark ? _kAccentL : const Color(0xFF8B4513),
+              color: isDark ? kAccentLight : const Color(0xFF8B4513),
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -439,7 +423,7 @@ class _HighlightedText extends StatelessWidget {
 class _AyahResult {
   final Ayah   ayah;
   final int    page;
-  final String query;
+  final (int, int)? match;
   const _AyahResult(
-      {required this.ayah, required this.page, required this.query});
+      {required this.ayah, required this.page, required this.match});
 }

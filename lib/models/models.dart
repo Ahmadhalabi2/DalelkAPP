@@ -350,36 +350,3 @@ class Zikr {
     );
   }
 }
-
-class PrayerTime {
-  final String fajr;
-  final String sunrise;
-  final String dhuhr;
-  final String asr;
-  final String maghrib;
-  final String isha;
-  final String date;
-
-  PrayerTime({
-    required this.fajr,
-    required this.sunrise,
-    required this.dhuhr,
-    required this.asr,
-    required this.maghrib,
-    required this.isha,
-    required this.date,
-  });
-
-  factory PrayerTime.fromJson(Map<String, dynamic> json) {
-    final timings = json['timings'];
-    return PrayerTime(
-      fajr: timings['Fajr'],
-      sunrise: timings['Sunrise'],
-      dhuhr: timings['Dhuhr'],
-      asr: timings['Asr'],
-      maghrib: timings['Maghrib'],
-      isha: timings['Isha'],
-      date: json['date']['readable'],
-    );
-  }
-}

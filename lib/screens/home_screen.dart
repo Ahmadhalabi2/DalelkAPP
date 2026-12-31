@@ -3,20 +3,19 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/notification_service.dart';
 import '../services/firebase_notification_service.dart';
-import '../services/permission_service.dart';
+import '../services/prayer_times_service.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../data/daily_duaa_data.dart';
+import '../theme/app_colors.dart';
 
 // ─────────────────────────────────────────────
 //  Constants
 // ─────────────────────────────────────────────
-const _kPrimary    = Color(0xFF1b4332);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentLight = Color(0xFFE8C87A);
 
 const List<Map<String, String>> _quranVerses = [
   {'text': '﴾ إِنَّا نَحْنُ نَزَّلْنَا الذِّكْرَ وَإِنَّا لَهُ لَحَافِظُونَ ﴿', 'ref': 'الحجر : ٩'},
@@ -88,14 +87,6 @@ class _HomeScreenState extends State<HomeScreen>
   final ScrollController _scrollCtrl = ScrollController();
   double _scrollOffset = 0;
 
-  final Map<String, String> _prayerArabicNames = {
-    'Fajr':    'الفجر',
-    'Dhuhr':   'الظهر',
-    'Asr':     'العصر',
-    'Maghrib': 'المغرب',
-    'Isha':    'العشاء',
-  };
-
   @override
   void initState() {
     super.initState();
@@ -133,78 +124,59 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _bootstrap() async {
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await NotificationService.init();
 
-    final notifInited = prefs.getBool('notif_service_inited') ?? false;
-    if (!notifInited) {
-      await NotificationService.init()
-          .catchError((e) { debugPrint('Notification init failed: $e'); });
-      await prefs.setBool('notif_service_inited', true);
+      if (!(prefs.getBool('permissions_requested') ?? false)) {
+        await NotificationService.requestPermissions();
+        await prefs.setBool('permissions_requested', true);
+      }
+
+      // تجديد الجدولة في كل فتح: يمدّد الأيام السبعة ويصلح أي نقص سابق
+      await NotificationService.scheduleAzkar();
+      await _adoptLastKnownLocation();
+      await NotificationService.schedulePrayers();
+    } catch (e) {
+      debugPrint('Notifications bootstrap failed: $e');
     }
 
-    final permsRequested = prefs.getBool('permissions_requested') ?? false;
-    if (!permsRequested) {
-      await NotificationService.requestPermissions()
-          .catchError((e) { debugPrint('Permissions failed: $e'); return false; });
-      await PermissionService.requestAllPermissions()
-          .catchError((e) { debugPrint('All permissions failed: $e'); return false; });
-      await prefs.setBool('permissions_requested', true);
+    try {
+      await FirebaseNotificationService.init();
+    } catch (e) {
+      debugPrint('Firebase messaging failed: $e');
     }
+  }
 
-    final today    = DateTime.now();
-    final lastSched = prefs.getString('last_notif_scheduled') ?? '';
-    final todayStr  = '${today.year}-${today.month}-${today.day}';
-    if (lastSched != todayStr) {
-      NotificationService.scheduleAllAzkarNotifications()
-          .catchError((e) => debugPrint('Azkar schedule failed: $e'));
-      NotificationService.scheduleCachedPrayerNotifications()
-          .catchError((e) => debugPrint('Prayer schedule failed: $e'));
-      NotificationService.scheduleNextFridayReminder()
-          .catchError((e) => debugPrint('Friday schedule failed: $e'));
-      await prefs.setString('last_notif_scheduled', todayStr);
+  /// لمن حدّث من إصدار سابق لم يكن يحفظ الإحداثيات: نكتفي بآخر موقع معروف
+  /// إن كان الإذن ممنوحاً، بدون طلب إذن جديد.
+  Future<void> _adoptLastKnownLocation() async {
+    if (await PrayerTimesService.savedLocation() != null) return;
+    final perm = await Geolocator.checkPermission();
+    if (perm != LocationPermission.always &&
+        perm != LocationPermission.whileInUse) {
+      return;
     }
-
-    FirebaseNotificationService.subscribeToPrayerNotifications()
-        .catchError((_) {});
-    FirebaseNotificationService.subscribeToAzkarNotifications()
-        .catchError((_) {});
+    final pos = await Geolocator.getLastKnownPosition();
+    if (pos == null) return;
+    await PrayerTimesService.saveLocation(
+        SavedLocation(pos.latitude, pos.longitude, ''));
+    await _loadNextPrayer();
   }
 
   Future<void> _loadNextPrayer() async {
-    final cached = await NotificationService.getCachedPrayerTimes();
-    if (cached == null || cached.isEmpty) return;
-    final now     = DateTime.now();
-    final prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-    for (final key in prayers) {
-      final timeStr = cached[key];
-      if (timeStr == null || timeStr.isEmpty) continue;
-      try {
-        final parts    = timeStr.split(':');
-        final prayerDt = DateTime(now.year, now.month, now.day,
-            int.parse(parts[0]), int.parse(parts[1]));
-        if (prayerDt.isAfter(now)) {
-          final diff = prayerDt.difference(now);
-          final h = diff.inHours;
-          final m = diff.inMinutes.remainder(60);
-          if (mounted) {
-            setState(() {
-              _nextPrayerName = _prayerArabicNames[key] ?? key;
-              _nextPrayerTime = timeStr.substring(0, 5);
-              _timeRemaining  = h > 0 ? '$h س $m د' : '$m دقيقة';
-            });
-          }
-          return;
-        }
-      } catch (_) {}
-    }
-    final fajrStr = cached['Fajr'];
-    if (fajrStr != null && fajrStr.isNotEmpty && mounted) {
-      setState(() {
-        _nextPrayerName = 'الفجر';
-        _nextPrayerTime = fajrStr.substring(0, 5);
-        _timeRemaining  = 'غداً';
-      });
-    }
+    final loc = await PrayerTimesService.savedLocation();
+    if (loc == null || !mounted) return;
+    final now  = DateTime.now();
+    final next = PrayerTimesService.next(loc, now);
+    final diff = next.value.difference(now);
+    final h = diff.inHours;
+    final m = diff.inMinutes.remainder(60);
+    setState(() {
+      _nextPrayerName = next.key;
+      _nextPrayerTime = formatTime24(next.value);
+      _timeRemaining  = h > 0 ? '$h س $m د' : '$m دقيقة';
+    });
   }
 
   void _changeVerse() async {
@@ -300,10 +272,10 @@ class _HomeScreenState extends State<HomeScreen>
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(isDark ? 0.08 : 0.25),
+              color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.25),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                  color: Colors.white.withOpacity(0.2), width: 1),
+                  color: Colors.white.withValues(alpha: 0.2), width: 1),
             ),
             child: const Icon(Icons.menu_rounded,
                 color: Colors.white, size: 20),
@@ -330,10 +302,10 @@ class _HomeScreenState extends State<HomeScreen>
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(isDark ? 0.08 : 0.25),
+                color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.25),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: Colors.white.withOpacity(0.2), width: 1),
+                    color: Colors.white.withValues(alpha: 0.2), width: 1),
               ),
               child: const Icon(Icons.search_rounded,
                   color: Colors.white, size: 20),
@@ -409,9 +381,9 @@ class _HomeScreenState extends State<HomeScreen>
                     decoration: BoxDecoration(
                       border: Border(
                         top: BorderSide(
-                            color: _kAccent.withOpacity(0.35), width: 1),
+                            color: kAccent.withValues(alpha: 0.35), width: 1),
                         bottom: BorderSide(
-                            color: _kAccent.withOpacity(0.35), width: 1),
+                            color: kAccent.withValues(alpha: 0.35), width: 1),
                       ),
                     ),
                     child: const Text(
@@ -419,7 +391,7 @@ class _HomeScreenState extends State<HomeScreen>
                       style: TextStyle(
                         fontFamily: 'Amiri',
                         fontSize: 20,
-                        color: _kAccentLight,
+                        color: kAccentLight,
                         letterSpacing: 1,
                         height: 1.8,
                       ),
@@ -449,13 +421,13 @@ class _HomeScreenState extends State<HomeScreen>
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(28),
           border: Border.all(
-              color: _kAccent.withOpacity(0.3), width: 1.5),
+              color: kAccent.withValues(alpha: 0.3), width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.2),
+              color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 24,
               offset: const Offset(0, 8),
             ),
@@ -469,7 +441,7 @@ class _HomeScreenState extends State<HomeScreen>
               children: [
                 AnimatedBuilder(
                   animation: _pulseAnim,
-                  builder: (_, __) => Transform.scale(
+                  builder: (_, _) => Transform.scale(
                     scale: _pulseAnim.value,
                     child: Container(
                       width: 52,
@@ -477,13 +449,13 @@ class _HomeScreenState extends State<HomeScreen>
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: const LinearGradient(
-                          colors: [_kAccent, _kAccentLight],
+                          colors: [kAccent, kAccentLight],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: _kAccent.withOpacity(0.45),
+                            color: kAccent.withValues(alpha: 0.45),
                             blurRadius: 16,
                             spreadRadius: 2,
                           ),
@@ -502,7 +474,7 @@ class _HomeScreenState extends State<HomeScreen>
                   width: 6,
                   height: 6,
                   decoration: const BoxDecoration(
-                    color: _kAccentLight,
+                    color: kAccentLight,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -545,7 +517,7 @@ class _HomeScreenState extends State<HomeScreen>
                 Text(
                   _nextPrayerTime,
                   style: const TextStyle(
-                    color: _kAccentLight,
+                    color: kAccentLight,
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
                     fontFamily: 'Cairo',
@@ -557,7 +529,7 @@ class _HomeScreenState extends State<HomeScreen>
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.12),
+                    color: Colors.white.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -591,16 +563,16 @@ class _HomeScreenState extends State<HomeScreen>
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 24),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(28),
           border: Border.all(
-              color: _kAccent.withOpacity(0.3), width: 1.5),
+              color: kAccent.withValues(alpha: 0.3), width: 1.5),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(FontAwesomeIcons.locationDot,
-                color: _kAccentLight, size: 20),
+                color: kAccentLight, size: 20),
             const SizedBox(width: 12),
             const Text(
               'اضغط لمعرفة أوقات الصلاة',
@@ -632,7 +604,7 @@ class _HomeScreenState extends State<HomeScreen>
             borderRadius: BorderRadius.circular(28),
             boxShadow: [
               BoxShadow(
-                color: _kPrimary.withOpacity(isDark ? 0.15 : 0.08),
+                color: kPrimary.withValues(alpha: isDark ? 0.15 : 0.08),
                 blurRadius: 30,
                 offset: const Offset(0, 10),
               ),
@@ -682,16 +654,16 @@ class _HomeScreenState extends State<HomeScreen>
                         Container(
                           width: 28,
                           height: 1.5,
-                          color: _kAccent.withOpacity(0.4),
+                          color: kAccent.withValues(alpha: 0.4),
                         ),
                         const SizedBox(width: 10),
                         const Icon(FontAwesomeIcons.bookQuran,
-                            color: _kAccent, size: 13),
+                            color: kAccent, size: 13),
                         const SizedBox(width: 8),
                         Text(
                           'آية كريمة',
                           style: TextStyle(
-                            color: _kAccent,
+                            color: kAccent,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1,
@@ -701,7 +673,7 @@ class _HomeScreenState extends State<HomeScreen>
                         Container(
                           width: 28,
                           height: 1.5,
-                          color: _kAccent.withOpacity(0.4),
+                          color: kAccent.withValues(alpha: 0.4),
                         ),
                       ],
                     ),
@@ -720,7 +692,7 @@ class _HomeScreenState extends State<HomeScreen>
                             ? [
                                 Shadow(
                                     color:
-                                        _kAccent.withOpacity(0.1),
+                                        kAccent.withValues(alpha: 0.1),
                                     blurRadius: 8),
                               ]
                             : null,
@@ -736,13 +708,13 @@ class _HomeScreenState extends State<HomeScreen>
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 6),
                       decoration: BoxDecoration(
-                        color: _kPrimary.withOpacity(isDark ? 0.25 : 0.07),
+                        color: kPrimary.withValues(alpha: isDark ? 0.25 : 0.07),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
                         _currentVerse['ref']!,
                         style: TextStyle(
-                          color: isDark ? _kAccentLight : _kPrimary,
+                          color: isDark ? kAccentLight : kPrimary,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -795,12 +767,12 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: _kAccent.withOpacity(isDark ? 0.3 : 0.25),
+            color: kAccent.withValues(alpha: isDark ? 0.3 : 0.25),
             width: 1.5,
           ),
           boxShadow: [
             BoxShadow(
-              color: _kAccent.withOpacity(isDark ? 0.08 : 0.1),
+              color: kAccent.withValues(alpha: isDark ? 0.08 : 0.1),
               blurRadius: 20,
               offset: const Offset(0, 6),
             ),
@@ -817,11 +789,11 @@ class _HomeScreenState extends State<HomeScreen>
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: _kAccent.withOpacity(0.15),
+                      color: kAccent.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(Icons.wb_sunny_rounded,
-                        color: _kAccent, size: 18),
+                        color: kAccent, size: 18),
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -830,7 +802,7 @@ class _HomeScreenState extends State<HomeScreen>
                       fontWeight: FontWeight.w800,
                       fontSize: 15,
                       color: isDark
-                          ? _kAccentLight
+                          ? kAccentLight
                           : const Color(0xFF8B5E00),
                     ),
                   ),
@@ -839,14 +811,14 @@ class _HomeScreenState extends State<HomeScreen>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: _kAccent.withOpacity(0.12),
+                      color: kAccent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       'عرض المزيد',
                       style: TextStyle(
                         fontSize: 10,
-                        color: isDark ? _kAccentLight : const Color(0xFF8B5E00),
+                        color: isDark ? kAccentLight : const Color(0xFF8B5E00),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -857,7 +829,7 @@ class _HomeScreenState extends State<HomeScreen>
               Container(
                 margin: const EdgeInsets.symmetric(vertical: 14),
                 height: 1,
-                color: _kAccent.withOpacity(0.15),
+                color: kAccent.withValues(alpha: 0.15),
               ),
 
               // duaa text
@@ -881,7 +853,7 @@ class _HomeScreenState extends State<HomeScreen>
                 child: Text(
                   '— ${duaa['ref']}',
                   style: const TextStyle(
-                    color: _kAccent,
+                    color: kAccent,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -905,7 +877,7 @@ class _HomeScreenState extends State<HomeScreen>
           height: 20,
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_kAccent, _kAccentLight],
+              colors: [kAccent, kAccentLight],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
@@ -940,15 +912,15 @@ class _HomeScreenState extends State<HomeScreen>
           borderRadius: BorderRadius.circular(24),
           gradient: LinearGradient(
             colors: [
-              f.colors[0].withOpacity(isDark ? 0.85 : 1.0),
-              f.colors[1].withOpacity(isDark ? 0.85 : 1.0),
+              f.colors[0].withValues(alpha: isDark ? 0.85 : 1.0),
+              f.colors[1].withValues(alpha: isDark ? 0.85 : 1.0),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           boxShadow: [
             BoxShadow(
-              color: f.colors[0].withOpacity(0.35),
+              color: f.colors[0].withValues(alpha: 0.35),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -965,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen>
                 height: 90,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.06),
+                  color: Colors.white.withValues(alpha: 0.06),
                 ),
               ),
             ),
@@ -977,7 +949,7 @@ class _HomeScreenState extends State<HomeScreen>
                 height: 70,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.04),
+                  color: Colors.white.withValues(alpha: 0.04),
                 ),
               ),
             ),
@@ -993,7 +965,7 @@ class _HomeScreenState extends State<HomeScreen>
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.18),
+                      color: Colors.white.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(f.icon,
@@ -1021,7 +993,7 @@ class _HomeScreenState extends State<HomeScreen>
                   Text(
                     f.subtitle,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.65),
+                      color: Colors.white.withValues(alpha: 0.65),
                       fontSize: 11,
                     ),
                   ),
@@ -1044,7 +1016,7 @@ class _HeroPatternPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.03)
+      ..color = Colors.white.withValues(alpha: 0.03)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -1059,7 +1031,7 @@ class _HeroPatternPainter extends CustomPainter {
 
     // diagonal lines top-left
     final linePaint = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..strokeWidth = 1;
     for (int i = 0; i < 8; i++) {
       final d = i * 40.0;
@@ -1080,7 +1052,7 @@ class _CornerOrnamentPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFFC5A059).withOpacity(isDark ? 0.12 : 0.08)
+      ..color = const Color(0xFFC5A059).withValues(alpha: isDark ? 0.12 : 0.08)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 

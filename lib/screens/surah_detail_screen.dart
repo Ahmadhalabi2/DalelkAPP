@@ -8,14 +8,12 @@ import '../services/quran_audio_service.dart';
 import '../services/share_service.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/quran_audio_player.dart';
+import '../theme/app_colors.dart';
+import '../utils/arabic_text.dart';
 
 // ─────────────────────────────────────────────
 //  Constants
 // ─────────────────────────────────────────────
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFD4AF37);
-const _kAccentL    = Color(0xFFE8C87A);
 
 // ─────────────────────────────────────────────
 //  Screen
@@ -34,7 +32,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
 
   final PageController _pageCtrl = PageController();
   Map<int, List<Ayah>> pagesAyahs = {};
-  Map<int, String>     surahNames = {};
+  double _fontSize = 20;
   bool  isLoading     = true;
   int   currentPage   = 1;
   int?  previousJuz;
@@ -84,35 +82,9 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
   // ─── Data loading ─────────────────────────────
   Future<void> loadData() async {
     try {
-      final allPages    = await QuranApi.getAllPagesAyahs();
-      final cleanRegex  = RegExp(r'[\u0660-\u0669\u06f0-\u06f90-9﴿﴾]');
-      final fullPages   = <int, List<Ayah>>{};
-
-      for (final entry in allPages.entries) {
-        final pageNum  = entry.key;
-        final ayahs    = List<Ayah>.from(entry.value);
-
-        for (int i = 0; i < ayahs.length; i++) {
-          if (ayahs[i].surahName != null) {
-            surahNames[ayahs[i].surahNumber] = ayahs[i].surahName!;
-          }
-          String text = ayahs[i].text;
-          if (ayahs[i].numberInSurah == 1 &&
-              ayahs[i].surahNumber != 1 &&
-              ayahs[i].surahNumber != 9) {
-            if (text.contains('بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ')) {
-              text = text
-                  .replaceFirst('بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ', '')
-                  .trim();
-            } else if (text.length > 38) {
-              text = text.substring(38).trim();
-            }
-          }
-          text = text.replaceAll(cleanRegex, '').trim();
-          ayahs[i] = ayahs[i].copyWith(text: text);
-        }
-        fullPages[pageNum] = ayahs;
-      }
+      final prefs     = await SharedPreferences.getInstance();
+      _fontSize       = prefs.getDouble('quran_font_size') ?? _fontSize;
+      final fullPages = await QuranApi.getAllPagesAyahs();
 
       // determine start page
       int startPage = 1;
@@ -169,7 +141,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
   String _getSurahName() {
     final ayahs = pagesAyahs[currentPage];
     if (ayahs != null && ayahs.isNotEmpty) {
-      return 'سورة ${surahNames[ayahs.first.surahNumber] ?? ''}';
+      return 'سورة ${ayahs.first.surahName ?? ''}';
     }
     return '';
   }
@@ -200,7 +172,9 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
   }
 
   void _showJuzDialog(int newJuz) {
-    showDialog(
+    var open = true;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (_) => Dialog(
@@ -209,13 +183,13 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
           padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_kPrimary, _kPrimaryMid],
+              colors: [kPrimary, kPrimaryMid],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
-              BoxShadow(color: _kPrimary.withOpacity(0.5),
+              BoxShadow(color: kPrimary.withValues(alpha: 0.5),
                   blurRadius: 24, spreadRadius: 2),
             ],
           ),
@@ -223,11 +197,11 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.12),
+                color: Colors.white.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.auto_stories_rounded,
-                  color: _kAccent, size: 38),
+                  color: kQuranGold, size: 38),
             ),
             const SizedBox(height: 18),
             const Text('الجزء الجديد',
@@ -237,7 +211,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
               decoration: BoxDecoration(
-                  color: _kAccent, borderRadius: BorderRadius.circular(30)),
+                  color: kQuranGold, borderRadius: BorderRadius.circular(30)),
               child: Text('الجزء $newJuz',
                   style: const TextStyle(fontFamily: 'Amiri', fontSize: 32,
                       fontWeight: FontWeight.bold, color: Colors.white)),
@@ -245,9 +219,10 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
           ]),
         ),
       ),
-    );
+    ).then((_) => open = false);
+    // لا نغلق إلا النافذة نفسها، فقد يكون المستخدم أغلقها قبلنا
     Future.delayed(const Duration(seconds: 2), () {
-      if (mounted && Navigator.canPop(context)) Navigator.pop(context);
+      if (mounted && open) navigator.pop();
     });
   }
 
@@ -264,8 +239,8 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
         : (isDark ? const Color(0xFF141414) : const Color(0xFFFFFDF5));
     final textColor = _nightMode ? const Color(0xFFD4AF37)
         : (isDark ? const Color(0xFFEEEEEE) : const Color(0xFF1A1A2E));
-    final borderClr = _nightMode ? _kAccent.withOpacity(0.12)
-        : (isDark ? Colors.grey.withOpacity(0.12) : _kAccent.withOpacity(0.18));
+    final borderClr = _nightMode ? kQuranGold.withValues(alpha: 0.12)
+        : (isDark ? Colors.grey.withValues(alpha: 0.12) : kQuranGold.withValues(alpha: 0.18));
     final bannerBg  = _nightMode ? const Color(0xFF1A1200)
         : (isDark ? const Color(0xFF2A2000) : const Color(0xFFF5E6C8));
 
@@ -301,7 +276,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                                   textColor, borderClr, bannerBg,
                                   effectiveDark)
                               : const Center(child: CircularProgressIndicator(
-                                  color: _kAccent));
+                                  color: kQuranGold));
                         },
                       ),
                     ),
@@ -324,12 +299,12 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [_kPrimary, _kPrimaryMid],
+          colors: [kPrimary, kPrimaryMid],
           begin: Alignment.topLeft, end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
-          BoxShadow(color: _kPrimary.withOpacity(0.35),
+          BoxShadow(color: kPrimary.withValues(alpha: 0.35),
               blurRadius: 16, offset: const Offset(0, 6)),
         ],
       ),
@@ -359,7 +334,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                   textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
               Text('الجزء ${_getJuz()}',
                   style: const TextStyle(fontFamily: 'Amiri',
-                      fontSize: 11, color: _kAccentL)),
+                      fontSize: 11, color: kAccentLight)),
             ])),
 
             // night mode
@@ -367,7 +342,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
               icon: _nightMode
                   ? Icons.light_mode_rounded
                   : Icons.nightlight_rounded,
-              color: _nightMode ? _kAccent : Colors.white70,
+              color: _nightMode ? kQuranGold : Colors.white70,
               onTap: () => setState(() => _nightMode = !_nightMode),
             ),
 
@@ -387,7 +362,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                   ? Icons.bookmark_rounded
                   : Icons.bookmark_border_rounded,
               color: bookmarkedPage == currentPage
-                  ? _kAccent
+                  ? kQuranGold
                   : Colors.white,
               size: 24,
               onTap: _toggleBookmark,
@@ -398,9 +373,9 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
               margin: const EdgeInsets.only(right: 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.15),
+                color: Colors.white.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withOpacity(0.2)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
               ),
               child: Text('$currentPage',
                   style: const TextStyle(fontFamily: 'Amiri', fontSize: 14,
@@ -425,7 +400,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
             isActive
                 ? Icons.pause_circle_filled_rounded
                 : Icons.play_circle_filled_rounded,
-            color: isActive ? _kAccent : Colors.white70,
+            color: isActive ? kQuranGold : Colors.white70,
             size: 26,
           ),
           if (isActive)
@@ -436,7 +411,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                 decoration: BoxDecoration(
                   color: Colors.greenAccent,
                   shape: BoxShape.circle,
-                  border: Border.all(color: _kPrimary, width: 1.5),
+                  border: Border.all(color: kPrimary, width: 1.5),
                 ),
               ),
             ),
@@ -453,7 +428,11 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
       builder: (_) => QuranAudioPlayer(
         surahNumber: widget.surahNumber ?? 1,
         ayahCount:   _surahAyahCount,
-        currentAyah: pagesAyahs[currentPage]?.first.numberInSurah ?? 1,
+        currentAyah: pagesAyahs[currentPage]
+                ?.where((a) => a.surahNumber == widget.surahNumber)
+                .firstOrNull
+                ?.numberInSurah ??
+            1,
       ),
     );
   }
@@ -462,7 +441,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
     final ayahs = pagesAyahs[currentPage];
     if (ayahs == null || ayahs.isEmpty) return;
     final first = ayahs.first;
-    final name  = surahNames[first.surahNumber] ?? '';
+    final name  = first.surahName ?? '';
 
     showDialog(
       context: context,
@@ -491,7 +470,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
               icon: const Icon(Icons.share_rounded),
               label: const Text('مشاركة'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: _kPrimary, foregroundColor: Colors.white,
+                backgroundColor: kPrimary, foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
                 padding: const EdgeInsets.symmetric(
@@ -520,12 +499,12 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
         width: 64, height: 64,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: _kPrimary.withOpacity(0.08),
-          border: Border.all(color: _kAccent.withOpacity(0.3), width: 1.5),
+          color: kPrimary.withValues(alpha: 0.08),
+          border: Border.all(color: kQuranGold.withValues(alpha: 0.3), width: 1.5),
         ),
         child: const Center(
           child: CircularProgressIndicator(
-              color: _kAccent, strokeWidth: 2.5)),
+              color: kQuranGold, strokeWidth: 2.5)),
       ),
       const SizedBox(height: 20),
       const Text('جاري تحميل الصفحة...',
@@ -549,7 +528,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
         border: Border.all(color: borderClr, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.3 : 0.06),
+            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
             blurRadius: 16, offset: const Offset(0, 4)),
         ],
       ),
@@ -561,7 +540,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
               child: Container(height: 3,
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [_kPrimary, _kAccent, _kPrimary],
+                      colors: [kPrimary, kQuranGold, kPrimary],
                     ),
                   ))),
 
@@ -585,9 +564,9 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                           ? TextAlign.center
                           : TextAlign.justify,
                       style: TextStyle(
-                        fontFamily: 'UthmanicHafs',
-                        fontSize: 20.5,
-                        height: 1.75,
+                        fontFamily: 'AmiriQuran',
+                        fontSize: _fontSize,
+                        height: 2.2,
                         color: textColor,
                       ),
                     ),
@@ -609,7 +588,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                       fontFamily: 'Amiri',
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? _kAccentL : _kPrimary,
+                      color: isDark ? kAccentLight : kPrimary,
                     )),
                 const SizedBox(width: 10),
                 _goldDot(),
@@ -622,7 +601,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
             Positioned(
               top: 0, right: 22,
               child: CustomPaint(
-                painter: _BookmarkRibbonPainter(color: _kAccent),
+                painter: _BookmarkRibbonPainter(color: kQuranGold),
                 size: const Size(22, 38),
               ),
             ),
@@ -634,7 +613,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
   Widget _goldDot() => Container(
         width: 4, height: 4,
         decoration: BoxDecoration(
-          color: _kAccent.withOpacity(0.5),
+          color: kQuranGold.withValues(alpha: 0.5),
           shape: BoxShape.circle,
         ),
       );
@@ -650,7 +629,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
         if (ayah.numberInSurah == 1) {
           spans.add(WidgetSpan(
             child: _SurahBanner(
-              name: surahNames[ayah.surahNumber] ?? '',
+              name: ayah.surahName ?? '',
               bannerBg: bannerBg, isDark: isDark,
             ),
           ));
@@ -661,7 +640,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Text(
                   'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
-                  style: TextStyle(fontFamily: 'UthmanicHafs',
+                  style: TextStyle(fontFamily: 'AmiriQuran',
                       fontWeight: FontWeight.bold,
                       fontSize: 22, color: textColor),
                   textAlign: TextAlign.center,
@@ -671,13 +650,13 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
           }
         }
       }
-      spans.add(TextSpan(text: ayah.text));
+      spans.add(TextSpan(text: attachWaqfMarks(ayah.text)));
       spans.add(TextSpan(
         text: ' \uFD3F${ayah.numberInSurah}\uFD3E ',
         style: TextStyle(
-          color: _kAccent,
-          fontSize: 16,
-          fontFamily: 'UthmanicHafs',
+          color: kQuranGold,
+          fontSize: _fontSize * 0.8,
+          fontFamily: 'Amiri',
         ),
       ));
     }
@@ -700,7 +679,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(effectiveDark ? 0.3 : 0.08),
+            color: Colors.black.withValues(alpha: effectiveDark ? 0.3 : 0.08),
             blurRadius: 14, offset: const Offset(0, 2)),
         ],
       ),
@@ -728,7 +707,7 @@ class _SurahDetailScreenState extends State<SurahDetailScreen>
                 )),
             Text('الجزء ${_getJuz()}',
                 style: const TextStyle(
-                    color: _kAccent, fontSize: 11,
+                    color: kQuranGold, fontSize: 11,
                     fontWeight: FontWeight.w700)),
           ]),
 
@@ -786,13 +765,13 @@ class _PageNavBtn extends StatelessWidget {
         width: 40, height: 40,
         decoration: BoxDecoration(
           color: enabled
-              ? _kPrimary.withOpacity(isDark ? 0.25 : 0.08)
+              ? kPrimary.withValues(alpha: isDark ? 0.25 : 0.08)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Icon(icon,
           color: enabled
-              ? (isDark ? Colors.white : _kPrimary)
+              ? (isDark ? Colors.white : kPrimary)
               : Colors.grey[400],
           size: 26),
       ),
@@ -817,22 +796,22 @@ class _SurahBanner extends StatelessWidget {
         color: bannerBg,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-            color: _kAccent.withOpacity(isDark ? 0.2 : 0.3), width: 1),
+            color: kQuranGold.withValues(alpha: isDark ? 0.2 : 0.3), width: 1),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(width: 20, height: 1,
-              color: _kAccent.withOpacity(0.4)),
+              color: kQuranGold.withValues(alpha: 0.4)),
           const SizedBox(width: 10),
           Text('سورة $name',
               textAlign: TextAlign.center,
               style: TextStyle(fontFamily: 'Amiri', fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? _kAccentL : _kPrimary)),
+                  color: isDark ? kAccentLight : kPrimary)),
           const SizedBox(width: 10),
           Container(width: 20, height: 1,
-              color: _kAccent.withOpacity(0.4)),
+              color: kQuranGold.withValues(alpha: 0.4)),
         ],
       ),
     );
@@ -863,7 +842,7 @@ class _AppBarPatternPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.035)
+      ..color = Colors.white.withValues(alpha: 0.035)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (double i = -size.height; i < size.width + size.height; i += 20) {
@@ -873,17 +852,4 @@ class _AppBarPatternPainter extends CustomPainter {
   }
   @override
   bool shouldRepaint(covariant CustomPainter _) => false;
-}
-
-extension AyahExtension on Ayah {
-  Ayah copyWith({String? text}) => Ayah(
-        number:        number,
-        text:          text ?? this.text,
-        numberInSurah: numberInSurah,
-        surahNumber:   surahNumber,
-        juzNumber:     juzNumber,
-        hizbNumber:    hizbNumber,
-        pageNumber:    pageNumber,
-        surahName:     surahName,
-      );
 }

@@ -3,11 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../utils/arabic_text.dart';
 
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 class AsmaAllahScreen extends StatefulWidget {
   const AsmaAllahScreen({super.key});
@@ -122,11 +120,11 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
   ];
 
   List<Map<String, String>> get _filtered {
-    if (_search.isEmpty) return _names;
-    final q = _search.trim().toLowerCase();
+    final q = arabicQuery(_search);
+    if (q == null) return _names;
     return _names.where((n) =>
-        n['name']!.contains(q) ||
-        n['meaning']!.toLowerCase().contains(q)).toList();
+        FoldedText(n['name']!).contains(q) ||
+        FoldedText(n['meaning']!).contains(q)).toList();
   }
 
   void _copyName(Map<String, String> item) {
@@ -139,7 +137,7 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
         SizedBox(width: 8),
         Text('تم نسخ الاسم'),
       ]),
-      backgroundColor: _kPrimary,
+      backgroundColor: kPrimary,
       duration: const Duration(milliseconds: 1400),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -167,7 +165,7 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
             pinned: true,
             floating: false,
             elevation: 0,
-            backgroundColor: _kPrimary,
+            backgroundColor: kPrimary,
             systemOverlayStyle: const SystemUiOverlayStyle(
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
@@ -176,7 +174,7 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
               icon: Container(
                 width: 36, height: 36,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
+                  color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(Icons.menu_rounded, color: Colors.white, size: 20),
@@ -193,8 +191,8 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: isDark
-                          ? [const Color(0xFF0a2218), _kPrimary]
-                          : [_kPrimary, _kPrimaryMid],
+                          ? [const Color(0xFF0a2218), kPrimary]
+                          : [kPrimary, kPrimaryMid],
                       begin: Alignment.topLeft, end: Alignment.bottomRight,
                     ),
                   ),
@@ -207,15 +205,15 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 20, vertical: 12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
+                      color: Colors.white.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                          color: _kAccent.withOpacity(0.3), width: 1),
+                          color: kAccent.withValues(alpha: 0.3), width: 1),
                     ),
                     child: const Text(
                       '﴾ وَلِلَّهِ الْأَسْمَاءُ الْحُسْنَى فَادْعُوهُ بِهَا ﴿',
                       style: TextStyle(fontFamily: 'Amiri', fontSize: 17,
-                          color: _kAccentL, height: 1.8),
+                          color: kAccentLight, height: 1.8),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -228,10 +226,10 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 5),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.1),
+                        color: Colors.white.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                            color: _kAccent.withOpacity(0.25), width: 1),
+                            color: kAccent.withValues(alpha: 0.25), width: 1),
                       ),
                       child: Text(
                         _search.isEmpty
@@ -257,7 +255,7 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? 0.2 : 0.06),
+                      color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.06),
                       blurRadius: 12, offset: const Offset(0, 3)),
                   ],
                 ),
@@ -279,7 +277,7 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
                       borderSide: BorderSide.none,
                     ),
                     prefixIcon: const Icon(Icons.search_rounded,
-                        color: _kAccent, size: 22),
+                        color: kAccent, size: 22),
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 14),
                   ),
@@ -369,7 +367,7 @@ class _AsmaCard extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: colors[0].withOpacity(0.3),
+              color: colors[0].withValues(alpha: 0.3),
               blurRadius: 12, offset: const Offset(0, 4)),
           ],
         ),
@@ -378,11 +376,11 @@ class _AsmaCard extends StatelessWidget {
           Positioned(right: -14, top: -14,
               child: Container(width: 70, height: 70,
                   decoration: BoxDecoration(shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.07)))),
+                      color: Colors.white.withValues(alpha: 0.07)))),
           Positioned(left: -10, bottom: -16,
               child: Container(width: 55, height: 55,
                   decoration: BoxDecoration(shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.04)))),
+                      color: Colors.white.withValues(alpha: 0.04)))),
 
           Padding(
             padding: const EdgeInsets.all(14),
@@ -396,7 +394,7 @@ class _AsmaCard extends StatelessWidget {
                   child: Container(
                     width: 26, height: 26,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.18),
+                      color: Colors.white.withValues(alpha: 0.18),
                       shape: BoxShape.circle,
                     ),
                     child: Center(child: Text('$number',
@@ -420,7 +418,7 @@ class _AsmaCard extends StatelessWidget {
                 Text(item['meaning']!,
                     style: TextStyle(
                         fontSize: 10.5,
-                        color: Colors.white.withOpacity(0.7),
+                        color: Colors.white.withValues(alpha: 0.7),
                         height: 1.4),
                     textAlign: TextAlign.center,
                     maxLines: 2,
@@ -438,14 +436,14 @@ class _AsmaPatternPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 5; i++) {
       canvas.drawCircle(Offset(size.width, size.height), i * 55.0, p);
     }
     final rng = Random(12);
-    final dp  = Paint()..color = Colors.white.withOpacity(0.06);
+    final dp  = Paint()..color = Colors.white.withValues(alpha: 0.06);
     for (int i = 0; i < 20; i++) {
       canvas.drawCircle(
         Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height),

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import '../theme/app_colors.dart';
 
-const _kPrimary = Color(0xFF1b4332);
 
 // ─────────────────────────────────────────────
 //  BottomNavBar  — يختفي تلقائياً عند السكرول للأسفل
@@ -71,7 +71,7 @@ class _BottomNavBarState extends State<BottomNavBar> {
             color: isDark ? const Color(0xFF161616) : Colors.white,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.4 : 0.1),
+                color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
                 blurRadius: 24,
                 offset: const Offset(0, -4),
               ),
@@ -141,13 +141,13 @@ class _NavButton extends StatelessWidget {
                 color: isActive
                     ? null
                     : (isDark
-                        ? Colors.white.withOpacity(0.06)
-                        : _kPrimary.withOpacity(0.06)),
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : kPrimary.withValues(alpha: 0.06)),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: isActive
                     ? [
                         BoxShadow(
-                          color: _kPrimary.withOpacity(0.35),
+                          color: kPrimary.withValues(alpha: 0.35),
                           blurRadius: 14,
                           offset: const Offset(0, 4),
                         ),
@@ -156,7 +156,7 @@ class _NavButton extends StatelessWidget {
               )
             : BoxDecoration(
                 color: isActive
-                    ? _kPrimary.withOpacity(isDark ? 0.25 : 0.08)
+                    ? kPrimary.withValues(alpha: isDark ? 0.25 : 0.08)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -170,7 +170,7 @@ class _NavButton extends StatelessWidget {
                 item.icon,
                 size: isCenter ? 22 : 19,
                 color: isActive
-                    ? (isCenter ? Colors.white : _kPrimary)
+                    ? (isCenter ? Colors.white : kPrimary)
                     : (isDark ? Colors.grey[500]! : Colors.grey[500]!),
               ),
             ),
@@ -181,7 +181,7 @@ class _NavButton extends StatelessWidget {
                 fontSize: 10,
                 fontWeight: isActive ? FontWeight.w800 : FontWeight.w400,
                 color: isActive
-                    ? (isCenter ? Colors.white : _kPrimary)
+                    ? (isCenter ? Colors.white : kPrimary)
                     : (isDark ? Colors.grey[500]! : Colors.grey[500]!),
                 fontFamily: 'Cairo',
               ),

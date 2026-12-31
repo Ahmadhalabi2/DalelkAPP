@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -27,37 +26,20 @@ class ShareService {
       final file  = File('${dir.path}/dalelk_share.png');
       await file.writeAsBytes(bytes);
 
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'image/png')],
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile(file.path, mimeType: 'image/png')],
         text: text,
         subject: subject,
-      );
+      ));
     } catch (e) {
       debugPrint('Share error: $e');
-      // fallback: share text only
-      await Share.share(text, subject: subject);
+      await shareText(text, subject: subject); // مشاركة النص فقط
     }
   }
 
-  /// مشاركة نص فقط
   static Future<void> shareText(String text,
-      {String subject = 'من تطبيق دليلك'}) async {
-    await Share.share(text, subject: subject);
-  }
-}
-
-/// Widget يُغلّف المحتوى لالتقاط صورته
-class ShareableWidget extends StatelessWidget {
-  final GlobalKey repaintKey;
-  final Widget child;
-
-  const ShareableWidget(
-      {super.key, required this.repaintKey, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(key: repaintKey, child: child);
-  }
+          {String subject = 'من تطبيق دليلك'}) =>
+      SharePlus.instance.share(ShareParams(text: text, subject: subject));
 }
 
 /// بطاقة الآية القابلة للمشاركة كصورة
@@ -85,7 +67,7 @@ class AyahShareCard extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFC5A059).withOpacity(0.4), width: 1.5),
+        border: Border.all(color: const Color(0xFFC5A059).withValues(alpha: 0.4), width: 1.5),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -104,7 +86,7 @@ class AyahShareCard extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(colors: [
                   Colors.transparent,
-                  const Color(0xFFC5A059).withOpacity(0.6),
+                  const Color(0xFFC5A059).withValues(alpha: 0.6),
                   Colors.transparent,
                 ]),
               )),
@@ -126,7 +108,7 @@ class AyahShareCard extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(colors: [
                   Colors.transparent,
-                  const Color(0xFFC5A059).withOpacity(0.6),
+                  const Color(0xFFC5A059).withValues(alpha: 0.6),
                   Colors.transparent,
                 ]),
               )),

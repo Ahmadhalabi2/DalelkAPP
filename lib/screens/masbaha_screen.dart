@@ -7,14 +7,12 @@ import '../models/models.dart';
 import '../services/azkar_api.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
 
 // ─────────────────────────────────────────────
 //  Constants
 // ─────────────────────────────────────────────
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 // ─────────────────────────────────────────────
 //  Screen
@@ -32,6 +30,8 @@ class _MasbahaScreenState extends State<MasbahaScreen>
   int count      = 0;
   int target     = 33;
   int totalCount = 0;
+  int _todayCount = 0;
+  DateTime _countedDay = DateTime.now();
   List<Zikr> tasbihList = [];
   Zikr? selectedZikr;
 
@@ -100,6 +100,10 @@ class _MasbahaScreenState extends State<MasbahaScreen>
   // ─────────────────────────────────────────────
   //  Persistence
   // ─────────────────────────────────────────────
+  // مفتاح جديد: القديم (tasbih_) كان يخزّن المجموع الكلي بدل عدد اليوم
+  static String _dayKey(DateTime d) =>
+      'tasbih_day_${d.year}_${d.month}_${d.day}';
+
   Future<void> _saveState() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_countKey,  count);
@@ -108,10 +112,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
     final idx = tasbihList.indexWhere((z) => z.text == selectedZikr?.text);
     await prefs.setInt(_zikrKey, idx >= 0 ? idx : 0);
 
-    // daily stats
-    final today  = DateTime.now();
-    final dayKey = 'tasbih_${today.year}_${today.month}_${today.day}';
-    await prefs.setInt(dayKey, totalCount);
+    await prefs.setInt(_dayKey(_countedDay), _todayCount);
   }
 
   Future<void> _loadState(List<Zikr> list) async {
@@ -120,6 +121,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
       setState(() {
         count      = prefs.getInt(_countKey)  ?? 0;
         totalCount = prefs.getInt(_totalKey)  ?? 0;
+        _todayCount = prefs.getInt(_dayKey(_countedDay)) ?? 0;
         target     = prefs.getInt(_targetKey) ?? 33;
         final idx  = (prefs.getInt(_zikrKey) ?? 0)
             .clamp(0, list.isEmpty ? 0 : list.length - 1);
@@ -137,29 +139,28 @@ class _MasbahaScreenState extends State<MasbahaScreen>
   // ─────────────────────────────────────────────
   //  Actions
   // ─────────────────────────────────────────────
-  Future<void> _increment() async {
+  void increment() {
     HapticFeedback.lightImpact();
+    _tapCtrl.forward(from: 0).whenComplete(_tapCtrl.reverse);
 
-    // tap animation
-    await _tapCtrl.forward();
-    _tapCtrl.reverse();
-
+    final now = DateTime.now();
+    if (!DateUtils.isSameDay(now, _countedDay)) {
+      _countedDay = now;
+      _todayCount = 0;
+    }
     setState(() {
-      if (count < target) {
-        count++;
-        totalCount++;
-        _saveState();
-      } else {
-        // completed a round
-        count = 0;
-        HapticFeedback.mediumImpact();
-        _saveState();
-        _completeCtrl
-          ..reset()
-          ..forward();
-        _showCompletionSnack();
-      }
+      // الضغطة التي تلي اكتمال الدورة هي أول تسبيحة في الدورة الجديدة
+      count = count >= target ? 1 : count + 1;
+      totalCount++;
+      _todayCount++;
     });
+    _saveState();
+
+    if (count == target) {
+      HapticFeedback.mediumImpact();
+      _completeCtrl.forward(from: 0);
+      _showCompletionSnack();
+    }
   }
 
   void _showCompletionSnack() {
@@ -174,7 +175,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                 style: TextStyle(fontWeight: FontWeight.w600)),
           ],
         ),
-        backgroundColor: _kPrimary,
+        backgroundColor: kPrimary,
         duration: const Duration(milliseconds: 1600),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -192,7 +193,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
         title: const Row(
           textDirection: TextDirection.rtl,
           children: [
-            Icon(Icons.refresh_rounded, color: _kPrimary),
+            Icon(Icons.refresh_rounded, color: kPrimary),
             SizedBox(width: 10),
             Text('إعادة تعيين'),
           ],
@@ -257,7 +258,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
       backgroundColor:
           isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
       extendBodyBehindAppBar: true,
-      appBar: _buildAppBar(isDark),
+      appBar: _buildAppBar(),
       drawer: const AppDrawer(),
       bottomNavigationBar: const BottomNavBar(currentIndex: 1),
       body: CustomScrollView(
@@ -306,56 +307,12 @@ class _MasbahaScreenState extends State<MasbahaScreen>
   // ─────────────────────────────────────────────
   //  AppBar
   // ─────────────────────────────────────────────
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: Builder(
-        builder: (ctx) => IconButton(
-          icon: Container(
-            width: 38, height: 38,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.menu_rounded,
-                color: Colors.white, size: 20),
-          ),
-          onPressed: () => Scaffold.of(ctx).openDrawer(),
-        ),
-      ),
-      title: const Text(
-        'المسبحة',
-        style: TextStyle(
-          fontFamily: 'Cairo',
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-          shadows: [Shadow(color: Colors.black26, blurRadius: 8)],
-        ),
-      ),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar() {
+    return AppTopBar(
+      title: 'المسبحة',
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: IconButton(
-            icon: Container(
-              width: 38, height: 38,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(FontAwesomeIcons.rotateLeft,
-                  color: Colors.white, size: 17),
-            ),
-            onPressed: _resetAll,
-          ),
-        ),
+        TopBarButton(icon: FontAwesomeIcons.rotateLeft, onPressed: _resetAll),
       ],
-      systemOverlayStyle: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ),
     );
   }
 
@@ -377,8 +334,8 @@ class _MasbahaScreenState extends State<MasbahaScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: isDark
-                    ? [const Color(0xFF0a2218), _kPrimary, const Color(0xFF0a2218)]
-                    : [_kPrimary, _kPrimaryMid, _kPrimary],
+                    ? [const Color(0xFF0a2218), kPrimary, const Color(0xFF0a2218)]
+                    : [kPrimary, kPrimaryMid, kPrimary],
                 begin: Alignment.topLeft,
                 end:   Alignment.bottomRight,
               ),
@@ -403,16 +360,16 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 20, vertical: 9),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
+                      color: Colors.white.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
-                          color: _kAccent.withOpacity(0.35), width: 1),
+                          color: kAccent.withValues(alpha: 0.35), width: 1),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.tune_rounded,
-                            color: _kAccentL, size: 16),
+                            color: kAccentLight, size: 16),
                         const SizedBox(width: 8),
                         Text(
                           selectedZikr != null
@@ -452,10 +409,10 @@ class _MasbahaScreenState extends State<MasbahaScreen>
   Widget _buildTapButton(double progress) {
     return AnimatedBuilder(
       animation: Listenable.merge([_tapScale, _ringPulse, _completeBurst]),
-      builder: (_, __) {
+      builder: (_, _) {
         final burst = _completeBurst.value;
         return GestureDetector(
-          onTap: _increment,
+          onTap: increment,
           child: Transform.scale(
             scale: _tapScale.value,
             child: SizedBox(
@@ -476,8 +433,8 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: _kAccent
-                                  .withOpacity(0.6 - i * 0.15),
+                              color: kAccent
+                                  .withValues(alpha: 0.6 - i * 0.15),
                               width: 1.5,
                             ),
                           ),
@@ -504,18 +461,18 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: const LinearGradient(
-                        colors: [_kPrimaryMid, _kPrimary],
+                        colors: [kPrimaryMid, kPrimary],
                         begin: Alignment.topLeft,
                         end:   Alignment.bottomRight,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: _kPrimary.withOpacity(0.5),
+                          color: kPrimary.withValues(alpha: 0.5),
                           blurRadius: 30,
                           spreadRadius: 4,
                         ),
                         BoxShadow(
-                          color: _kAccent.withOpacity(0.1),
+                          color: kAccent.withValues(alpha: 0.1),
                           blurRadius: 20,
                           spreadRadius: 2,
                         ),
@@ -549,19 +506,19 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.1),
+                            color: Colors.white.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(FontAwesomeIcons.handPointUp,
-                                  color: _kAccentL, size: 11),
+                                  color: kAccentLight, size: 11),
                               const SizedBox(width: 5),
                               const Text(
                                 'اضغط',
                                 style: TextStyle(
-                                  color: _kAccentL,
+                                  color: kAccentLight,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -590,12 +547,12 @@ class _MasbahaScreenState extends State<MasbahaScreen>
         color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: _kAccent.withOpacity(0.2),
+          color: kAccent.withValues(alpha: 0.2),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: _kPrimary.withOpacity(isDark ? 0.15 : 0.07),
+            color: kPrimary.withValues(alpha: isDark ? 0.15 : 0.07),
             blurRadius: 20,
             offset: const Offset(0, 6),
           ),
@@ -611,15 +568,15 @@ class _MasbahaScreenState extends State<MasbahaScreen>
               children: [
                 Container(
                   width: 24, height: 1.5,
-                  color: _kAccent.withOpacity(0.4),
+                  color: kAccent.withValues(alpha: 0.4),
                 ),
                 const SizedBox(width: 10),
-                const Icon(Icons.auto_awesome, color: _kAccent, size: 14),
+                const Icon(Icons.auto_awesome, color: kAccent, size: 14),
                 const SizedBox(width: 8),
                 Text(
                   'التسبيح المختار',
                   style: TextStyle(
-                    color: _kAccent,
+                    color: kAccent,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.5,
@@ -628,7 +585,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                 const SizedBox(width: 10),
                 Container(
                   width: 24, height: 1.5,
-                  color: _kAccent.withOpacity(0.4),
+                  color: kAccent.withValues(alpha: 0.4),
                 ),
               ],
             ),
@@ -654,13 +611,13 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                 padding: const EdgeInsets.symmetric(
                     horizontal: 14, vertical: 7),
                 decoration: BoxDecoration(
-                  color: _kAccent.withOpacity(0.07),
+                  color: kAccent.withValues(alpha: 0.07),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   selectedZikr!.benefit!,
                   style: const TextStyle(
-                    color: _kAccent,
+                    color: kAccent,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),
@@ -687,7 +644,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
           icon: FontAwesomeIcons.infinity,
           label: 'الإجمالي',
           value: '$totalCount',
-          accent: _kPrimary,
+          accent: kPrimary,
         ),
         const SizedBox(width: 12),
         _statCard(
@@ -721,7 +678,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -732,7 +689,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
             Container(
               width: 36, height: 36,
               decoration: BoxDecoration(
-                color: accent.withOpacity(0.12),
+                color: accent.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon, color: accent, size: 16),
@@ -774,7 +731,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
               width: 4, height: 18,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [_kAccent, _kAccentL],
+                  colors: [kAccent, kAccentLight],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -794,13 +751,13 @@ class _MasbahaScreenState extends State<MasbahaScreen>
         ),
         const SizedBox(height: 14),
         Row(
-          children: _quickTargets.map((num) {
-            final isActive = target == num;
+          children: _quickTargets.map((n) {
+            final isActive = target == n;
             return Expanded(
               child: GestureDetector(
                 onTap: () {
                   HapticFeedback.selectionClick();
-                  setState(() { target = num; count = 0; });
+                  setState(() { target = n; count = 0; });
                   _saveState();
                 },
                 child: AnimatedContainer(
@@ -810,7 +767,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                   decoration: BoxDecoration(
                     gradient: isActive
                         ? const LinearGradient(
-                            colors: [_kPrimary, _kPrimaryMid],
+                            colors: [kPrimary, kPrimaryMid],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           )
@@ -832,7 +789,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                     boxShadow: isActive
                         ? [
                             BoxShadow(
-                              color: _kPrimary.withOpacity(0.3),
+                              color: kPrimary.withValues(alpha: 0.3),
                               blurRadius: 10,
                               offset: const Offset(0, 4),
                             )
@@ -859,7 +816,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                           margin: const EdgeInsets.only(top: 4),
                           width: 16, height: 2,
                           decoration: BoxDecoration(
-                            color: _kAccent,
+                            color: kAccent,
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),
@@ -893,7 +850,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -908,11 +865,11 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: _kPrimary.withOpacity(0.1),
+                      color: kPrimary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(FontAwesomeIcons.chartBar,
-                        color: _kPrimary, size: 14),
+                        color: kPrimary, size: 14),
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -930,13 +887,13 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: _kAccent.withOpacity(0.1),
+                      color: kAccent.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       'الإجمالي: $totalCount',
                       style: const TextStyle(
-                        color: _kAccent,
+                        color: kAccent,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
@@ -971,7 +928,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w700,
-                          color: isToday ? _kAccent : Colors.grey[500],
+                          color: isToday ? kAccent : Colors.grey[500],
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -985,10 +942,10 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: isToday
-                                ? [_kAccentL, _kAccent]
+                                ? [kAccentLight, kAccent]
                                 : [
-                                    _kPrimary.withOpacity(isDark ? 0.6 : 0.5),
-                                    _kPrimary.withOpacity(isDark ? 0.3 : 0.25),
+                                    kPrimary.withValues(alpha: isDark ? 0.6 : 0.5),
+                                    kPrimary.withValues(alpha: isDark ? 0.3 : 0.25),
                                   ],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
@@ -997,7 +954,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                           boxShadow: isToday
                               ? [
                                   BoxShadow(
-                                    color: _kAccent.withOpacity(0.3),
+                                    color: kAccent.withValues(alpha: 0.3),
                                     blurRadius: 8,
                                     offset: const Offset(0, 2),
                                   )
@@ -1016,7 +973,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
                           fontWeight: isToday
                               ? FontWeight.w800
                               : FontWeight.w400,
-                          color: isToday ? _kAccent : Colors.grey[500],
+                          color: isToday ? kAccent : Colors.grey[500],
                         ),
                       ),
                     ],
@@ -1035,7 +992,7 @@ class _MasbahaScreenState extends State<MasbahaScreen>
     final today = DateTime.now();
     return List.generate(7, (i) {
       final d = today.subtract(Duration(days: 6 - i));
-      return prefs.getInt('tasbih_${d.year}_${d.month}_${d.day}') ?? 0;
+      return prefs.getInt(_MasbahaScreenState._dayKey(d)) ?? 0;
     });
   }
 }
@@ -1081,7 +1038,7 @@ class _ZikrBottomSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
             child: Row(
               children: [
-                const Icon(Icons.tune_rounded, color: _kAccent, size: 18),
+                const Icon(Icons.tune_rounded, color: kAccent, size: 18),
                 const SizedBox(width: 10),
                 Text(
                   'اختر التسبيح',
@@ -1106,7 +1063,7 @@ class _ZikrBottomSheet extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               itemCount: tasbihList.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 4),
+              separatorBuilder: (_, _) => const SizedBox(height: 4),
               itemBuilder: (ctx, i) {
                 final zikr     = tasbihList[i];
                 final isActive = selectedZikr?.text == zikr.text;
@@ -1119,12 +1076,12 @@ class _ZikrBottomSheet extends StatelessWidget {
                         horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
                       color: isActive
-                          ? _kPrimary.withOpacity(isDark ? 0.25 : 0.08)
+                          ? kPrimary.withValues(alpha: isDark ? 0.25 : 0.08)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
                       border: isActive
                           ? Border.all(
-                              color: _kPrimary.withOpacity(0.3), width: 1)
+                              color: kPrimary.withValues(alpha: 0.3), width: 1)
                           : null,
                     ),
                     child: Row(
@@ -1135,8 +1092,8 @@ class _ZikrBottomSheet extends StatelessWidget {
                           width: 32, height: 32,
                           decoration: BoxDecoration(
                             color: isActive
-                                ? _kPrimary
-                                : _kPrimary.withOpacity(0.08),
+                                ? kPrimary
+                                : kPrimary.withValues(alpha: 0.08),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Center(
@@ -1148,7 +1105,7 @@ class _ZikrBottomSheet extends StatelessWidget {
                                     style: TextStyle(
                                       color: isDark
                                           ? Colors.grey[400]
-                                          : _kPrimary,
+                                          : kPrimary,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -1181,7 +1138,7 @@ class _ZikrBottomSheet extends StatelessWidget {
                                 '${zikr.count} مرة',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: isActive ? _kAccent : Colors.grey[500],
+                                  color: isActive ? kAccent : Colors.grey[500],
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -1220,7 +1177,7 @@ class _ProgressRingPainter extends CustomPainter {
       center,
       radius,
       Paint()
-        ..color = Colors.white.withOpacity(0.12)
+        ..color = Colors.white.withValues(alpha: 0.12)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 7,
     );
@@ -1237,7 +1194,7 @@ class _ProgressRingPainter extends CustomPainter {
         ..shader = SweepGradient(
           startAngle: -pi / 2,
           endAngle:   -pi / 2 + 2 * pi * progress,
-          colors: const [_kAccent, _kAccentL, _kAccent],
+          colors: const [kAccent, kAccentLight, kAccent],
           stops: const [0.0, 0.5, 1.0],
         ).createShader(Rect.fromCircle(center: center, radius: radius))
         ..style = PaintingStyle.stroke
@@ -1254,7 +1211,7 @@ class _ProgressRingPainter extends CustomPainter {
       Offset(tipX, tipY),
       7,
       Paint()
-        ..color = _kAccentL.withOpacity(0.5)
+        ..color = kAccentLight.withValues(alpha: 0.5)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
     canvas.drawCircle(
@@ -1274,7 +1231,7 @@ class _HeroBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -1290,7 +1247,7 @@ class _HeroBgPainter extends CustomPainter {
     }
 
     // star dots
-    final dotPaint = Paint()..color = Colors.white.withOpacity(0.07);
+    final dotPaint = Paint()..color = Colors.white.withValues(alpha: 0.07);
     final rng = Random(99);
     for (int i = 0; i < 25; i++) {
       canvas.drawCircle(

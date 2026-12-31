@@ -5,11 +5,10 @@ import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
+import '../widgets/hero_background.dart';
 
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 class QiblaScreen extends StatefulWidget {
   const QiblaScreen({super.key});
@@ -75,7 +74,9 @@ class _QiblaScreenState extends State<QiblaScreen>
         return;
       }
       final pos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
+          locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 20)));
       setState(() {
         _qiblaAngle   = _calculateQibla(pos.latitude, pos.longitude);
         _locationName =
@@ -101,7 +102,7 @@ class _QiblaScreenState extends State<QiblaScreen>
         backgroundColor:
             isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
         extendBodyBehindAppBar: true,
-        appBar: _buildAppBar(isDark),
+        appBar: _buildAppBar(),
         drawer: const AppDrawer(),
         bottomNavigationBar: const BottomNavBar(currentIndex: -1),
         body: SingleChildScrollView(
@@ -142,69 +143,24 @@ class _QiblaScreenState extends State<QiblaScreen>
     );
   }
 
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: Builder(builder: (ctx) => IconButton(
-        icon: Container(
-          width: 36, height: 36,
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.18),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19),
-        ),
-        onPressed: () => Scaffold.of(ctx).openDrawer(),
-      )),
-      title: const Text('اتجاه القبلة',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-              fontWeight: FontWeight.bold, color: Colors.white,
-              shadows: [Shadow(color: Colors.black26, blurRadius: 8)])),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar() {
+    return AppTopBar(
+      title: 'اتجاه القبلة',
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: IconButton(
-            icon: Container(
-              width: 36, height: 36,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.refresh_rounded,
-                  color: Colors.white, size: 19),
-            ),
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              _getQiblaDirection();
-            },
-          ),
-        ),
+        TopBarButton(icon: Icons.refresh_rounded, onPressed: () {
+            HapticFeedback.selectionClick();
+            _getQiblaDirection();
+          }),
       ],
     );
   }
 
   Widget _buildHero(bool isDark, Size size) {
     return Stack(children: [
-      ClipRRect(
-        borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(40),
-          bottomRight: Radius.circular(40),
-        ),
-        child: Container(
-          width: double.infinity,
-          height: size.height * 0.22,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: isDark
-                  ? [const Color(0xFF0a2218), _kPrimary]
-                  : [_kPrimary, _kPrimaryMid],
-              begin: Alignment.topLeft, end: Alignment.bottomRight,
-            ),
-          ),
-          child: CustomPaint(painter: _HeroBgPainter()),
-        ),
+      HeroBackground(
+        height: size.height * 0.22,
+        radius: 40,
+        painter: _HeroBgPainter(),
       ),
       SizedBox(
         height: size.height * 0.22,
@@ -218,15 +174,15 @@ class _QiblaScreenState extends State<QiblaScreen>
                   padding: const EdgeInsets.symmetric(
                       horizontal: 20, vertical: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                        color: _kAccent.withOpacity(0.3), width: 1),
+                        color: kAccent.withValues(alpha: 0.3), width: 1),
                   ),
                   child: const Text(
                     '﴾ فَوَلِّ وَجْهَكَ شَطْرَ الْمَسْجِدِ الْحَرَامِ ﴿',
                     style: TextStyle(fontFamily: 'Amiri', fontSize: 17,
-                        color: _kAccentL, height: 1.8),
+                        color: kAccentLight, height: 1.8),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -246,12 +202,12 @@ class _QiblaScreenState extends State<QiblaScreen>
           width: 60, height: 60,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: _kPrimary.withOpacity(0.1),
-            border: Border.all(color: _kAccent.withOpacity(0.3), width: 1.5),
+            color: kPrimary.withValues(alpha: 0.1),
+            border: Border.all(color: kAccent.withValues(alpha: 0.3), width: 1.5),
           ),
           child: const Center(
             child: CircularProgressIndicator(
-                color: _kAccent, strokeWidth: 2.5)),
+                color: kAccent, strokeWidth: 2.5)),
         ),
         const SizedBox(height: 16),
         Text('جاري تحديد موقعك...',
@@ -268,9 +224,9 @@ class _QiblaScreenState extends State<QiblaScreen>
       child: Container(
         padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
-          color: Colors.red.withOpacity(isDark ? 0.1 : 0.06),
+          color: Colors.red.withValues(alpha: isDark ? 0.1 : 0.06),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.red.withOpacity(0.3), width: 1),
+          border: Border.all(color: Colors.red.withValues(alpha: 0.3), width: 1),
         ),
         child: Column(children: [
           const Icon(Icons.location_off_rounded, color: Colors.red, size: 44),
@@ -285,7 +241,7 @@ class _QiblaScreenState extends State<QiblaScreen>
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text('إعادة المحاولة'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: _kPrimary,
+              backgroundColor: kPrimary,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14)),
@@ -323,7 +279,7 @@ class _QiblaScreenState extends State<QiblaScreen>
           // ── compass circle ──
           AnimatedBuilder(
             animation: _pulseAnim,
-            builder: (_, __) {
+            builder: (_, _) {
               return Transform.scale(
                 scale: normalized < 5 ? _pulseAnim.value : 1.0,
                 child: SizedBox(
@@ -339,14 +295,14 @@ class _QiblaScreenState extends State<QiblaScreen>
                             : Colors.white,
                         border: Border.all(
                           color: normalized < 5
-                              ? Colors.green.withOpacity(0.6)
-                              : _kAccent.withOpacity(0.3),
+                              ? Colors.green.withValues(alpha: 0.6)
+                              : kAccent.withValues(alpha: 0.3),
                           width: normalized < 5 ? 3 : 1.5),
                         boxShadow: [
                           BoxShadow(
                             color: normalized < 5
-                                ? Colors.green.withOpacity(0.2)
-                                : _kPrimary.withOpacity(0.12),
+                                ? Colors.green.withValues(alpha: 0.2)
+                                : kPrimary.withValues(alpha: 0.12),
                             blurRadius: 30, spreadRadius: 4),
                         ],
                       ),
@@ -381,14 +337,14 @@ class _QiblaScreenState extends State<QiblaScreen>
                             padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(
-                                colors: [_kAccentL, _kAccent],
+                                colors: [kAccentLight, kAccent],
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                               ),
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: _kAccent.withOpacity(0.5),
+                                  color: kAccent.withValues(alpha: 0.5),
                                   blurRadius: 12, spreadRadius: 2),
                               ],
                             ),
@@ -403,12 +359,12 @@ class _QiblaScreenState extends State<QiblaScreen>
                     Container(
                       width: 16, height: 16,
                       decoration: BoxDecoration(
-                        color: _kPrimary,
+                        color: kPrimary,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                         boxShadow: [
                           BoxShadow(
-                            color: _kPrimary.withOpacity(0.4),
+                            color: kPrimary.withValues(alpha: 0.4),
                             blurRadius: 8),
                         ],
                       ),
@@ -448,9 +404,9 @@ class _QiblaScreenState extends State<QiblaScreen>
       duration: const Duration(milliseconds: 400),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.3), width: 1),
+        border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, color: color, size: 20),
@@ -465,9 +421,9 @@ class _QiblaScreenState extends State<QiblaScreen>
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.orange.withOpacity(0.08),
+        color: Colors.orange.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.orange.withOpacity(0.3), width: 1),
+        border: Border.all(color: Colors.orange.withValues(alpha: 0.3), width: 1),
       ),
       child: Column(children: [
         const Icon(Icons.compass_calibration_rounded,
@@ -540,14 +496,14 @@ class _QiblaScreenState extends State<QiblaScreen>
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
               blurRadius: 12, offset: const Offset(0, 3)),
           ],
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
           Row(children: [
-            Icon(icon, color: _kAccent, size: 15),
+            Icon(icon, color: kAccent, size: 15),
             const SizedBox(width: 6),
             Text(label, style: TextStyle(
                 fontSize: 11,
@@ -566,19 +522,19 @@ class _QiblaScreenState extends State<QiblaScreen>
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _kPrimary.withOpacity(isDark ? 0.15 : 0.06),
+        color: kPrimary.withValues(alpha: isDark ? 0.15 : 0.06),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _kPrimary.withOpacity(0.2), width: 1),
+        border: Border.all(color: kPrimary.withValues(alpha: 0.2), width: 1),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.info_outline_rounded,
-              color: _kAccent, size: 18),
+              color: kAccent, size: 18),
           const SizedBox(width: 8),
           Text('طريقة الاستخدام',
               style: TextStyle(
                 fontWeight: FontWeight.w800, fontSize: 14,
-                color: isDark ? Colors.white : _kPrimary)),
+                color: isDark ? Colors.white : kPrimary)),
         ]),
         const SizedBox(height: 12),
         ...[
@@ -594,7 +550,7 @@ class _QiblaScreenState extends State<QiblaScreen>
               width: 5, height: 5,
               margin: const EdgeInsets.only(top: 7, left: 8),
               decoration: const BoxDecoration(
-                  color: _kAccent, shape: BoxShape.circle),
+                  color: kAccent, shape: BoxShape.circle),
             ),
             Expanded(child: Text(t, style: TextStyle(
                 fontSize: 13, height: 1.5,
@@ -625,7 +581,7 @@ class _NeedlePainter extends CustomPainter {
         ..close(),
       Paint()
         ..shader = const LinearGradient(
-          colors: [_kAccentL, _kAccent],
+          colors: [kAccentLight, kAccent],
           begin: Alignment.topCenter, end: Alignment.center,
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
         ..style = PaintingStyle.fill,
@@ -660,7 +616,7 @@ class _CompassRingPainter extends CustomPainter {
       ..strokeWidth = 1;
 
     final majorPaint = Paint()
-      ..color = _kAccent.withOpacity(0.5)
+      ..color = kAccent.withValues(alpha: 0.5)
       ..strokeWidth = 1.5;
 
     for (int i = 0; i < 72; i++) {
@@ -685,13 +641,13 @@ class _HeroBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 5; i++) {
       canvas.drawCircle(Offset(size.width, size.height), i * 60.0, p);
     }
-    final rp = Paint()..color = Colors.white.withOpacity(0.06);
+    final rp = Paint()..color = Colors.white.withValues(alpha: 0.06);
     final rng = Random(55);
     for (int i = 0; i < 20; i++) {
       canvas.drawCircle(

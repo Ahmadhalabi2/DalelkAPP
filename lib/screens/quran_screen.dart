@@ -6,27 +6,14 @@ import '../models/models.dart';
 import '../services/quran_api.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../utils/arabic_text.dart';
 
 // ─────────────────────────────────────────────
 //  Constants
 // ─────────────────────────────────────────────
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFD4AF37);
-const _kAccentL    = Color(0xFFE8C87A);
 const _kMecca      = Color(0xFF8B4513);
 const _kMadina     = Color(0xFF1565C0);
-
-// ─────────────────────────────────────────────
-//  Search helpers
-// ─────────────────────────────────────────────
-String _normalizeArabic(String text) {
-  text = text.replaceAll(RegExp(r'[\u064B-\u0652]'), '');
-  text = text.replaceAll(RegExp(r'[أإآ]'), 'ا');
-  text = text.replaceAll('ة', 'ه');
-  text = text.replaceAll('ى', 'ي');
-  return text.trim();
-}
 
 // ─────────────────────────────────────────────
 //  Search Delegate
@@ -42,7 +29,7 @@ class SurahSearchDelegate extends SearchDelegate<Surah?> {
   ThemeData appBarTheme(BuildContext context) {
     return Theme.of(context).copyWith(
       appBarTheme: const AppBarTheme(
-        backgroundColor: _kPrimary,
+        backgroundColor: kPrimary,
         elevation: 0,
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
@@ -78,12 +65,13 @@ class SurahSearchDelegate extends SearchDelegate<Surah?> {
 
   Widget _buildList(BuildContext context) {
     final isDark   = Theme.of(context).brightness == Brightness.dark;
-    final q        = _normalizeArabic(query.toLowerCase());
-    final results  = q.isEmpty
+    final q        = arabicQuery(query);
+    final results  = q == null
         ? surahs
         : surahs.where((s) =>
-            _normalizeArabic(s.name).contains(q) ||
-            s.englishName.toLowerCase().contains(q)).toList();
+            FoldedText(Ayah.getSurahName(s.number)).contains(q) ||
+            s.englishName.toLowerCase()
+                .contains(query.trim().toLowerCase())).toList();
 
     if (results.isEmpty) {
       return Container(
@@ -141,7 +129,7 @@ class _SurahSearchCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.2 : 0.06),
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.06),
               blurRadius: 12, offset: const Offset(0, 4)),
           ],
         ),
@@ -151,7 +139,7 @@ class _SurahSearchCard extends StatelessWidget {
             width: 46, height: 46,
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                  colors: [_kPrimary, _kPrimaryMid],
+                  colors: [kPrimary, kPrimaryMid],
                   begin: Alignment.topLeft, end: Alignment.bottomRight),
               borderRadius: BorderRadius.circular(14),
             ),
@@ -162,7 +150,7 @@ class _SurahSearchCard extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-            Text(surah.name, style: TextStyle(fontFamily: 'UthmanicHafs',
+            Text(surah.name, style: TextStyle(fontFamily: 'AmiriQuran',
                 fontSize: 20, fontWeight: FontWeight.w600,
                 color: isDark ? Colors.white : const Color(0xFF1A1A2E))),
             const SizedBox(height: 2),
@@ -174,8 +162,8 @@ class _SurahSearchCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               color: isMeccan
-                  ? _kMecca.withOpacity(0.1)
-                  : _kMadina.withOpacity(0.1),
+                  ? _kMecca.withValues(alpha: 0.1)
+                  : _kMadina.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(isMeccan ? 'مكية' : 'مدنية',
@@ -251,7 +239,7 @@ class _QuranScreenState extends State<QuranScreen>
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text('لا توجد علامة مرجعية بعد'),
-        backgroundColor: _kPrimary,
+        backgroundColor: kPrimary,
         behavior: SnackBarBehavior.floating,
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -288,7 +276,7 @@ class _QuranScreenState extends State<QuranScreen>
             ? _buildLoading(isDark)
             : RefreshIndicator(
                 onRefresh: loadSurahs,
-                color: _kAccent,
+                color: kQuranGold,
                 backgroundColor:
                     isDark ? const Color(0xFF1E1E1E) : Colors.white,
                 child: NestedScrollView(
@@ -328,8 +316,8 @@ class _QuranScreenState extends State<QuranScreen>
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: isDark
-                  ? [const Color(0xFF0a2218), _kPrimary]
-                  : [_kPrimary, _kPrimaryMid],
+                  ? [const Color(0xFF0a2218), kPrimary]
+                  : [kPrimary, kPrimaryMid],
               begin: Alignment.topLeft, end: Alignment.bottomRight,
             ),
             borderRadius: const BorderRadius.only(
@@ -343,12 +331,12 @@ class _QuranScreenState extends State<QuranScreen>
           width: 72, height: 72,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: _kPrimary.withOpacity(0.08),
-            border: Border.all(color: _kAccent.withOpacity(0.4), width: 1.5),
+            color: kPrimary.withValues(alpha: 0.08),
+            border: Border.all(color: kQuranGold.withValues(alpha: 0.4), width: 1.5),
           ),
           child: const Center(
             child: CircularProgressIndicator(
-                color: _kAccent, strokeWidth: 2.5),
+                color: kQuranGold, strokeWidth: 2.5),
           ),
         ),
         const SizedBox(height: 20),
@@ -357,7 +345,7 @@ class _QuranScreenState extends State<QuranScreen>
           style: TextStyle(
             fontFamily: 'Amiri',
             fontSize: 18,
-            color: isDark ? Colors.white70 : _kPrimary,
+            color: isDark ? Colors.white70 : kPrimary,
           ),
         ),
         const Spacer(),
@@ -374,7 +362,7 @@ class _QuranScreenState extends State<QuranScreen>
       floating: false,
       pinned: true,
       elevation: 0,
-      backgroundColor: _kPrimary,
+      backgroundColor: kPrimary,
       systemOverlayStyle: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
@@ -384,7 +372,7 @@ class _QuranScreenState extends State<QuranScreen>
           icon: Container(
             width: 36, height: 36,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(Icons.menu_rounded,
@@ -399,11 +387,11 @@ class _QuranScreenState extends State<QuranScreen>
           icon: Container(
             width: 36, height: 36,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(Icons.bookmark_rounded,
-                color: _kAccent, size: 20),
+                color: kQuranGold, size: 20),
           ),
           onPressed: _goToBookmark,
         ),
@@ -412,7 +400,7 @@ class _QuranScreenState extends State<QuranScreen>
           icon: Container(
             width: 36, height: 36,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(Icons.manage_search_rounded,
@@ -428,7 +416,7 @@ class _QuranScreenState extends State<QuranScreen>
             icon: Container(
               width: 36, height: 36,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.15),
+                color: Colors.white.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(Icons.search_rounded,
@@ -459,8 +447,8 @@ class _QuranScreenState extends State<QuranScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: isDark
-                    ? [const Color(0xFF0a2218), _kPrimary, const Color(0xFF0a2218)]
-                    : [_kPrimary, _kPrimaryMid, _kPrimary],
+                    ? [const Color(0xFF0a2218), kPrimary, const Color(0xFF0a2218)]
+                    : [kPrimary, kPrimaryMid, kPrimary],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
               ),
             ),
@@ -474,7 +462,7 @@ class _QuranScreenState extends State<QuranScreen>
               opacity: 0.18,
               child: ShaderMask(
                 shaderCallback: (b) => LinearGradient(
-                  colors: [_kAccent, _kAccentL],
+                  colors: [kQuranGold, kAccentLight],
                 ).createShader(b),
                 child: const Icon(Icons.mosque_rounded,
                     size: 130, color: Colors.white),
@@ -489,7 +477,7 @@ class _QuranScreenState extends State<QuranScreen>
               decoration: BoxDecoration(
                 gradient: LinearGradient(colors: [
                   Colors.transparent,
-                  _kAccent.withOpacity(0.7),
+                  kQuranGold.withValues(alpha: 0.7),
                   Colors.transparent,
                 ]),
               ),
@@ -512,7 +500,7 @@ class _QuranScreenState extends State<QuranScreen>
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.25 : 0.07),
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.07),
             blurRadius: 16, offset: const Offset(0, 4)),
         ],
       ),
@@ -525,10 +513,10 @@ class _QuranScreenState extends State<QuranScreen>
         indicator: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           gradient: const LinearGradient(
-              colors: [_kPrimary, _kPrimaryMid]),
+              colors: [kPrimary, kPrimaryMid]),
           boxShadow: [
             BoxShadow(
-              color: _kPrimary.withOpacity(0.3),
+              color: kPrimary.withValues(alpha: 0.3),
               blurRadius: 8, offset: const Offset(0, 3)),
           ],
         ),
@@ -601,7 +589,7 @@ class _SurahCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.2 : 0.055),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.055),
             blurRadius: 14, offset: const Offset(0, 4)),
         ],
       ),
@@ -624,7 +612,7 @@ class _SurahCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                 Text(surah.name,
-                    style: TextStyle(fontFamily: 'UthmanicHafs',
+                    style: TextStyle(fontFamily: 'AmiriQuran',
                         fontSize: 21, fontWeight: FontWeight.bold,
                         color: isDark ? Colors.white : const Color(0xFF1A1A2E))),
                 const SizedBox(height: 3),
@@ -636,7 +624,7 @@ class _SurahCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Container(width: 3, height: 3,
                         decoration: BoxDecoration(
-                            color: _kAccent.withOpacity(0.6),
+                            color: kQuranGold.withValues(alpha: 0.6),
                             shape: BoxShape.circle)),
                   ),
                   Text('${surah.numberOfAyahs} آية',
@@ -651,13 +639,13 @@ class _SurahCard extends StatelessWidget {
                     horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: isMeccan
-                      ? _kMecca.withOpacity(0.08)
-                      : _kMadina.withOpacity(0.08),
+                      ? _kMecca.withValues(alpha: 0.08)
+                      : _kMadina.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: isMeccan
-                        ? _kMecca.withOpacity(0.2)
-                        : _kMadina.withOpacity(0.2),
+                        ? _kMecca.withValues(alpha: 0.2)
+                        : _kMadina.withValues(alpha: 0.2),
                     width: 1,
                   ),
                 ),
@@ -738,7 +726,7 @@ class _OctagonPainter extends CustomPainter {
       path,
       Paint()
         ..shader = const LinearGradient(
-          colors: [_kPrimary, _kPrimaryMid],
+          colors: [kPrimary, kPrimaryMid],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
@@ -749,7 +737,7 @@ class _OctagonPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = _kAccent.withOpacity(0.45)
+        ..color = kQuranGold.withValues(alpha: 0.45)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
@@ -823,7 +811,7 @@ class _JuzTile extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: colors[0].withOpacity(0.35),
+              color: colors[0].withValues(alpha: 0.35),
               blurRadius: 14, offset: const Offset(0, 5)),
           ],
         ),
@@ -832,11 +820,11 @@ class _JuzTile extends StatelessWidget {
           Positioned(right: -16, top: -16,
               child: Container(width: 80, height: 80,
                   decoration: BoxDecoration(shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.07)))),
+                      color: Colors.white.withValues(alpha: 0.07)))),
           Positioned(left: -10, bottom: -18,
               child: Container(width: 60, height: 60,
                   decoration: BoxDecoration(shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.04)))),
+                      color: Colors.white.withValues(alpha: 0.04)))),
 
           // content
           Padding(
@@ -849,10 +837,10 @@ class _JuzTile extends StatelessWidget {
                 Container(
                   width: 42, height: 42,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
+                    color: Colors.white.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                     border: Border.all(
-                        color: _kAccent.withOpacity(0.5), width: 1.5),
+                        color: kQuranGold.withValues(alpha: 0.5), width: 1.5),
                   ),
                   child: Center(child: Text('$juz',
                       style: const TextStyle(color: Colors.white,
@@ -868,7 +856,7 @@ class _JuzTile extends StatelessWidget {
                           fontFamily: 'Amiri')),
                   const SizedBox(height: 2),
                   Text('ص $startPage – $endPage',
-                      style: TextStyle(color: Colors.white.withOpacity(0.65),
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.65),
                           fontSize: 11)),
                 ]),
               ],
@@ -887,7 +875,7 @@ class _QuranBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -898,7 +886,7 @@ class _QuranBgPainter extends CustomPainter {
 
     // concentric arcs bottom-right
     final arc = Paint()
-      ..color = _kAccent.withOpacity(0.06)
+      ..color = kQuranGold.withValues(alpha: 0.06)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (int i = 1; i <= 5; i++) {
@@ -910,5 +898,3 @@ class _QuranBgPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter _) => false;
 }
-
-// AyahShareCard is defined in share_service.dart

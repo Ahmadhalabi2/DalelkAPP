@@ -2,11 +2,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
 
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentL    = Color(0xFFE8C87A);
 
 class _Question {
   final String question;
@@ -159,7 +157,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
         backgroundColor:
             isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
         extendBodyBehindAppBar: false,
-        appBar: _buildAppBar(isDark),
+        appBar: _buildAppBar(),
         body: _finished
             ? _buildResult(isDark, size)
             : _buildQuiz(isDark, size),
@@ -167,23 +165,11 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
     );
   }
 
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: _kPrimary,
-      elevation: 0,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_ios_new_rounded,
-            color: Colors.white, size: 18),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: const Text('اختبار إسلامي',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 20,
-              fontWeight: FontWeight.bold, color: Colors.white)),
-      centerTitle: true,
-      systemOverlayStyle: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ),
+  PreferredSizeWidget _buildAppBar() {
+    return AppTopBar(
+      title: 'اختبار إسلامي',
+      showBack: true,
+      backgroundColor: kPrimary,
     );
   }
 
@@ -193,7 +179,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
 
     return AnimatedBuilder(
       animation: _fadeAnim,
-      builder: (_, __) => Opacity(
+      builder: (_, _) => Opacity(
         opacity: _fadeAnim.value,
         child: Transform.translate(
           offset: Offset(0, _slideAnim.value),
@@ -211,12 +197,12 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                         decoration: BoxDecoration(
-                          color: _kAccent.withOpacity(0.1),
+                          color: kAccent.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: _kAccent.withOpacity(0.25)),
+                          border: Border.all(color: kAccent.withValues(alpha: 0.25)),
                         ),
                         child: Text('النقاط: $_score',
-                            style: const TextStyle(color: _kAccent,
+                            style: const TextStyle(color: kAccent,
                                 fontWeight: FontWeight.w800, fontSize: 13)),
                       ),
                       Text('سؤال ${_current + 1} / ${_questions.length}',
@@ -233,7 +219,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
                       value: progress,
                       minHeight: 7,
                       backgroundColor: isDark ? Colors.grey[800] : Colors.grey[200],
-                      valueColor: const AlwaysStoppedAnimation<Color>(_kAccent),
+                      valueColor: const AlwaysStoppedAnimation<Color>(kAccent),
                     ),
                   ),
                 ]),
@@ -248,12 +234,12 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [_kPrimary, _kPrimaryMid],
+                        colors: [kPrimary, kPrimaryMid],
                         begin: Alignment.topLeft, end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
-                        BoxShadow(color: _kPrimary.withOpacity(0.3),
+                        BoxShadow(color: kPrimary.withValues(alpha: 0.3),
                             blurRadius: 20, offset: const Offset(0, 8)),
                       ],
                     ),
@@ -262,12 +248,12 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 5),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.12),
+                          color: Colors.white.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text('سؤال ${_current + 1} من ${_questions.length}',
                             style: const TextStyle(
-                                color: _kAccentL, fontSize: 12,
+                                color: kAccentLight, fontSize: 12,
                                 fontWeight: FontWeight.w700)),
                       ),
                       const SizedBox(height: 16),
@@ -294,7 +280,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
                       child: ElevatedButton(
                         onPressed: _next,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _kPrimary,
+                          backgroundColor: kPrimary,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 15),
                           shape: RoundedRectangleBorder(
@@ -328,7 +314,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
 
     if (_answered) {
       if (isCorrect) {
-        cardColor   = Colors.green.withOpacity(isDark ? 0.15 : 0.08);
+        cardColor   = Colors.green.withValues(alpha: isDark ? 0.15 : 0.08);
         borderColor = Colors.green;
         leading     = Container(
           width: 34, height: 34,
@@ -337,7 +323,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
           child: const Icon(Icons.check_rounded, color: Colors.white, size: 18),
         );
       } else if (isSelected) {
-        cardColor   = Colors.red.withOpacity(isDark ? 0.15 : 0.08);
+        cardColor   = Colors.red.withValues(alpha: isDark ? 0.15 : 0.08);
         borderColor = Colors.red;
         leading     = Container(
           width: 34, height: 34,
@@ -368,7 +354,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
           border: Border.all(color: borderColor, width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.15 : 0.04),
+              color: Colors.black.withValues(alpha: isDark ? 0.15 : 0.04),
               blurRadius: 8, offset: const Offset(0, 2)),
           ],
         ),
@@ -387,12 +373,12 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
     return Container(
       width: 34, height: 34,
       decoration: BoxDecoration(
-        color: _kPrimary.withOpacity(isDark ? 0.2 : 0.08),
+        color: kPrimary.withValues(alpha: isDark ? 0.2 : 0.08),
         shape: BoxShape.circle,
       ),
       child: Center(child: Text(String.fromCharCode(65 + idx),
           style: TextStyle(
-              color: isDark ? Colors.grey[300] : _kPrimary,
+              color: isDark ? Colors.grey[300] : kPrimary,
               fontWeight: FontWeight.w800, fontSize: 14))),
     );
   }
@@ -401,12 +387,12 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _kAccent.withOpacity(isDark ? 0.1 : 0.07),
+        color: kAccent.withValues(alpha: isDark ? 0.1 : 0.07),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _kAccent.withOpacity(0.3), width: 1),
+        border: Border.all(color: kAccent.withValues(alpha: 0.3), width: 1),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Icon(Icons.lightbulb_outline_rounded, color: _kAccent, size: 20),
+        const Icon(Icons.lightbulb_outline_rounded, color: kAccent, size: 20),
         const SizedBox(width: 10),
         Expanded(child: Text(q.explanation, style: TextStyle(
             fontSize: 13, height: 1.6,
@@ -434,8 +420,8 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: isDark
-                ? [const Color(0xFF0a2218), _kPrimary]
-                : [_kPrimary, _kPrimaryMid],
+                ? [const Color(0xFF0a2218), kPrimary]
+                : [kPrimary, kPrimaryMid],
             begin: Alignment.topLeft, end: Alignment.bottomRight,
           ),
           borderRadius: const BorderRadius.only(
@@ -458,12 +444,12 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
-                      colors: [c.withOpacity(0.3), c.withOpacity(0.1)],
+                      colors: [c.withValues(alpha: 0.3), c.withValues(alpha: 0.1)],
                       begin: Alignment.topLeft, end: Alignment.bottomRight,
                     ),
                     border: Border.all(color: c, width: 3),
                     boxShadow: [
-                      BoxShadow(color: c.withOpacity(0.3),
+                      BoxShadow(color: c.withValues(alpha: 0.3),
                           blurRadius: 30, spreadRadius: 4),
                     ],
                   ),
@@ -511,7 +497,7 @@ class _IslamicQuizScreenState extends State<IslamicQuizScreen>
                         style: TextStyle(fontSize: 16,
                             fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _kPrimary,
+                      backgroundColor: kPrimary,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(

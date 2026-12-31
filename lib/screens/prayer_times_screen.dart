@@ -5,28 +5,21 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:hijri/hijri_calendar.dart';
-import '../models/models.dart';
-import '../services/prayer_times_api.dart';
+import '../services/prayer_times_service.dart';
+import '../utils/arabic_text.dart';
 import '../services/notification_service.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_top_bar.dart';
 
 // ─────────────────────────────────────────────
 //  Constants
 // ─────────────────────────────────────────────
-const _kPrimary    = Color(0xFF1b4332);
-const _kPrimaryMid = Color(0xFF2d6a4f);
-const _kAccent     = Color(0xFFC5A059);
-const _kAccentLight = Color(0xFFE8C87A);
 
 String _getHijriDate() {
   final now = HijriCalendar.now();
-  const months = [
-    'محرم', 'صفر', 'ربيع الأول', 'ربيع الثاني',
-    'جمادى الأولى', 'جمادى الثانية', 'رجب', 'شعبان',
-    'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة',
-  ];
-  return '${now.hDay} ${months[now.hMonth - 1]} ${now.hYear} هـ';
+  return '${now.hDay} ${kHijriMonths[now.hMonth - 1]} ${now.hYear} هـ';
 }
 
 // ─────────────────────────────────────────────
@@ -61,9 +54,8 @@ class PrayerTimesScreen extends StatefulWidget {
 class _PrayerTimesScreenState extends State<PrayerTimesScreen>
     with SingleTickerProviderStateMixin {
 
-  PrayerTime? prayerTimes;
+  DailyPrayers? prayerTimes;
   bool isLoading = true;
-  Position? currentPosition;
   String cityName    = 'جاري تحديد الموقع...';
   String countryName = '';
 
@@ -86,11 +78,22 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
   }
 
   // ─── Location helpers ─────────────────────────
-  Future<void> _initLocation() => _getCurrentLocation();
+  Future<void> _initLocation() async {
+    // المواقيت المحفوظة تظهر فوراً بدون انتظار GPS أو إنترنت
+    final saved = await PrayerTimesService.savedLocation();
+    if (!mounted) return;
+    if (saved != null) _show(saved);
+    await _getCurrentLocation();
+  }
+
+  void _show(SavedLocation loc) => setState(() {
+        prayerTimes = PrayerTimesService.calculate(loc, DateTime.now());
+        isLoading = false;
+      });
 
   Future<void> _getCurrentLocation() async {
     try {
-      setState(() => isLoading = true);
+      setState(() => isLoading = prayerTimes == null);
       LocationPermission permission = await Geolocator.checkPermission();
 
       if (permission == LocationPermission.denied) {
@@ -111,7 +114,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
         return;
       }
 
-      await _proceedWithLocation(permission);
+      await _proceedWithLocation();
     } catch (e) {
       setState(() => isLoading = false);
       _showSnack('خطأ في تحديد الموقع');
@@ -128,11 +131,11 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: _kPrimary.withOpacity(0.1),
+              color: kPrimary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(Icons.location_on_rounded,
-                color: _kPrimary, size: 22),
+                color: kPrimary, size: 22),
           ),
           const SizedBox(width: 12),
           const Text('الموقع الجغرافي',
@@ -152,7 +155,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: _kPrimary,
+              backgroundColor: kPrimary,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
@@ -168,120 +171,66 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
     return result ?? false;
   }
 
-  Future<void> _proceedWithLocation(LocationPermission permission) async {
+  Future<void> _proceedWithLocation() async {
     try {
-      setState(() => isLoading = true);
       final position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
-      setState(() => currentPosition = position);
-      await _getCityName(position.latitude, position.longitude);
-      await loadPrayerTimes();
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      final countryCode =
+          await _resolveCity(position.latitude, position.longitude);
+      final loc = SavedLocation(
+          position.latitude, position.longitude, countryCode);
+      await PrayerTimesService.saveLocation(loc);
+      if (mounted) _show(loc);
     } catch (e) {
-      setState(() => isLoading = false);
-      _showSnack('خطأ في تحديد الموقع');
+      debugPrint('Location failed: $e');
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+        if (prayerTimes != null) cityName = 'آخر موقع محفوظ';
+      });
+      _showSnack(prayerTimes != null
+          ? 'تعذّر تحديد الموقع — المواقيت حسب آخر موقع محفوظ'
+          : 'خطأ في تحديد الموقع');
+      return;
+    }
+    try {
+      await NotificationService.schedulePrayers();
+    } catch (e) {
+      debugPrint('Error scheduling: $e');
+      _showSnack('تعذّرت جدولة إشعارات الصلاة');
     }
   }
 
-  Future<void> _getCityName(double lat, double lng) async {
+  /// يحدّث اسم المدينة ويعيد رمز الدولة (لاختيار طريقة الحساب).
+  /// بدون إنترنت لا نخمّن المدينة، ونبقي رمز الدولة السابق.
+  Future<String> _resolveCity(double lat, double lng) async {
     try {
       final placemarks = await placemarkFromCoordinates(lat, lng)
           .timeout(const Duration(seconds: 10));
-      if (placemarks.isNotEmpty) {
-        final place = placemarks[0];
-        final city  = place.locality ??
-            place.subAdministrativeArea ??
-            place.administrativeArea;
-        if (city != null) {
+      final place = placemarks.firstOrNull;
+      if (place != null) {
+        final city = [
+          place.locality, place.subAdministrativeArea, place.administrativeArea,
+        ].firstWhere((c) => c != null && c.isNotEmpty, orElse: () => null);
+        if (mounted) {
           setState(() {
-            cityName    = city;
+            cityName    = city ?? 'موقعك الحالي';
             countryName = place.country ?? '';
           });
-          return;
         }
+        return place.isoCountryCode ?? '';
       }
-    } catch (_) {}
-    _fallbackCity(lat, lng);
-  }
-
-  void _fallbackCity(double lat, double lng) {
-    if (lat > 34 && lng > 36)                               { cityName = 'دمشق';    countryName = 'سوريا'; }
-    else if (lat > 29 && lat < 32 && lng > 34 && lng < 37) { cityName = 'عمّان';   countryName = 'الأردن'; }
-    else if (lat > 29 && lng > 47 && lng < 57)              { cityName = 'الكويت';  countryName = 'الكويت'; }
-    else if (lat > 22 && lng > 55 && lng < 58)              { cityName = 'دبي';     countryName = 'الإمارات'; }
-    else if (lat > 29 && lng > 46 && lng < 52)              { cityName = 'الرياض';  countryName = 'السعودية'; }
-    else if (lat > 29 && lat < 32 && lng > 30 && lng < 35)  { cityName = 'القاهرة'; countryName = 'مصر'; }
-    else if (lat > 29 && lat < 38 && lng > 38 && lng < 49)  { cityName = 'بغداد';   countryName = 'العراق'; }
-    else                                                      { cityName = 'موقعك الحالي'; countryName = ''; }
-    setState(() {});
-  }
-
-  Future<void> loadPrayerTimes() async {
-    if (currentPosition == null) { setState(() => isLoading = false); return; }
-    setState(() => isLoading = true);
-    try {
-      final times = await PrayerTimesApi.getPrayerTimes(
-          currentPosition!.latitude, currentPosition!.longitude, 3);
-      setState(() { prayerTimes = times; isLoading = false; });
-      await _cachePrayerTimes(times);
-      await _schedulePrayerNotifications(times);
-    } catch (_) {
-      await _loadCachedPrayerTimes();
-    }
-  }
-
-  Future<void> _cachePrayerTimes(PrayerTime t) async {
-    await NotificationService.cachePrayerTimes({
-      'Fajr': t.fajr, 'Sunrise': t.sunrise,
-      'Dhuhr': t.dhuhr, 'Asr': t.asr,
-      'Maghrib': t.maghrib, 'Isha': t.isha,
-    });
-  }
-
-  Future<void> _loadCachedPrayerTimes() async {
-    final cached = await NotificationService.getCachedPrayerTimes();
-    if (cached != null && cached.isNotEmpty) {
-      final now = DateTime.now();
-      setState(() {
-        prayerTimes = PrayerTime(
-          fajr:    cached['Fajr']    ?? '',
-          sunrise: cached['Sunrise'] ?? '',
-          dhuhr:   cached['Dhuhr']   ?? '',
-          asr:     cached['Asr']     ?? '',
-          maghrib: cached['Maghrib'] ?? '',
-          isha:    cached['Isha']    ?? '',
-          date:    '${now.day}/${now.month}/${now.year}',
-        );
-        isLoading = false;
-      });
-      await _schedulePrayerNotifications(prayerTimes!);
-      _showSnack('تم تحميل المواقيت المحفوظة');
-    } else {
-      setState(() => isLoading = false);
-      _showSnack('لا تتوفر مواقيت. يرجى الاتصال بالإنترنت');
-    }
-  }
-
-  Future<void> _schedulePrayerNotifications(PrayerTime t) async {
-    try {
-      final now = DateTime.now();
-      final map = <String, DateTime>{};
-      if (t.fajr.isNotEmpty)    map['الفجر']  = _parseTime(t.fajr, now);
-      if (t.dhuhr.isNotEmpty)   map['الظهر']  = _parseTime(t.dhuhr, now);
-      if (t.asr.isNotEmpty)     map['العصر']  = _parseTime(t.asr, now);
-      if (t.maghrib.isNotEmpty) map['المغرب'] = _parseTime(t.maghrib, now);
-      if (t.isha.isNotEmpty)    map['العشاء'] = _parseTime(t.isha, now);
-      await NotificationService.schedulePrayerNotifications(map);
     } catch (e) {
-      debugPrint('Error scheduling: $e');
+      debugPrint('Geocoding failed: $e');
     }
-  }
-
-  DateTime _parseTime(String t, DateTime date) {
-    try {
-      final p = t.split(':');
-      return DateTime(date.year, date.month, date.day,
-          int.parse(p[0]), int.parse(p[1]));
-    } catch (_) { return date; }
+    if (mounted) {
+      setState(() { cityName = 'موقعك الحالي'; countryName = ''; });
+    }
+    return (await PrayerTimesService.savedLocation())?.countryCode ?? '';
   }
 
   void _showSnack(String msg) {
@@ -291,21 +240,23 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       margin: const EdgeInsets.all(16),
-      backgroundColor: _kPrimary,
+      backgroundColor: kPrimary,
     ));
   }
 
   // ─── Prayer time helpers ───────────────────
   String _time(String key) {
-    switch (key) {
-      case 'fajr':    return prayerTimes?.fajr    ?? '';
-      case 'sunrise': return prayerTimes?.sunrise ?? '';
-      case 'dhuhr':   return prayerTimes?.dhuhr   ?? '';
-      case 'asr':     return prayerTimes?.asr     ?? '';
-      case 'maghrib': return prayerTimes?.maghrib ?? '';
-      case 'isha':    return prayerTimes?.isha    ?? '';
-      default:        return '';
-    }
+    final p = prayerTimes;
+    if (p == null) return '';
+    return switch (key) {
+      'fajr'    => formatTime24(p.fajr),
+      'sunrise' => formatTime24(p.sunrise),
+      'dhuhr'   => formatTime24(p.dhuhr),
+      'asr'     => formatTime24(p.asr),
+      'maghrib' => formatTime24(p.maghrib),
+      'isha'    => formatTime24(p.isha),
+      _         => '',
+    };
   }
 
   int _toMin(String t) {
@@ -328,22 +279,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
     return 0; // back to fajr
   }
 
-  bool _isCurrentPrayer(int idx) {
-    if (prayerTimes == null) return false;
-    final key = _prayersMeta[idx].key;
-    if (key == 'sunrise') return false;
-    final activePrayerKeys = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
-    final prayerIndex = activePrayerKeys.indexOf(key);
-    if (prayerIndex == -1) return false;
-    final pMin = _toMin(_time(key));
-    int nMin = 0;
-    for (int i = prayerIndex + 1; i < activePrayerKeys.length; i++) {
-      final nt = _time(activePrayerKeys[i]);
-      if (nt.isNotEmpty) { nMin = _toMin(nt); break; }
-    }
-    if (nMin == 0) nMin = 300;
-    return _nowMin >= pMin && _nowMin < nMin;
-  }
+  bool _isCurrentPrayer(int idx) =>
+      prayerTimes?.currentAt(DateTime.now()) == _prayersMeta[idx].name;
 
   String _getTimeRemaining() {
     if (prayerTimes == null) return '';
@@ -363,12 +300,10 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
     final nowMin = _nowMin.toDouble();
     const fajrDefault = 5 * 60.0;
     const ishaDefault = 20 * 60.0;
-    final fMin = prayerTimes != null && prayerTimes!.fajr.isNotEmpty
-        ? _toMin(prayerTimes!.fajr).toDouble()
-        : fajrDefault;
-    final iMin = prayerTimes != null && prayerTimes!.isha.isNotEmpty
-        ? _toMin(prayerTimes!.isha).toDouble()
-        : ishaDefault;
+    final fMin = prayerTimes == null
+        ? fajrDefault : _toMin(_time('fajr')).toDouble();
+    final iMin = prayerTimes == null
+        ? ishaDefault : _toMin(_time('isha')).toDouble();
     if (nowMin < fMin) return 0.0;
     if (nowMin > iMin) return 1.0;
     return ((nowMin - fMin) / (iMin - fMin)).clamp(0.0, 1.0);
@@ -391,13 +326,13 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
         backgroundColor:
             isDark ? const Color(0xFF0e0e0e) : const Color(0xFFF3F0EB),
         extendBodyBehindAppBar: true,
-        appBar: _buildAppBar(isDark),
+        appBar: _buildAppBar(),
         drawer: const AppDrawer(),
         body: isLoading
             ? _buildLoadingState(isDark)
             : RefreshIndicator(
                 onRefresh: _getCurrentLocation,
-                color: _kAccent,
+                color: kAccent,
                 backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
                 child: CustomScrollView(
                   physics: const BouncingScrollPhysics(),
@@ -424,54 +359,14 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
   // ─────────────────────────────────────────────
   //  AppBar
   // ─────────────────────────────────────────────
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: Builder(
-        builder: (ctx) => IconButton(
-          icon: Container(
-            width: 38, height: 38,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.menu_rounded,
-                color: Colors.white, size: 20),
-          ),
-          onPressed: () => Scaffold.of(ctx).openDrawer(),
-        ),
-      ),
-      title: const Text(
-        'مواقيت الصلاة',
-        style: TextStyle(
-          fontFamily: 'Cairo',
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-          shadows: [Shadow(color: Colors.black26, blurRadius: 8)],
-        ),
-      ),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar() {
+    return AppTopBar(
+      title: 'مواقيت الصلاة',
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: IconButton(
-            icon: Container(
-              width: 38, height: 38,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.refresh_rounded,
-                  color: Colors.white, size: 20),
-            ),
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              _getCurrentLocation();
-            },
-          ),
-        ),
+        TopBarButton(icon: Icons.refresh_rounded, onPressed: () {
+            HapticFeedback.selectionClick();
+            _getCurrentLocation();
+          }),
       ],
     );
   }
@@ -489,7 +384,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
             gradient: LinearGradient(
               colors: isDark
                   ? [const Color(0xFF0a2218), const Color(0xFF1b4332)]
-                  : [_kPrimary, _kPrimaryMid],
+                  : [kPrimary, kPrimaryMid],
               begin: Alignment.topLeft, end: Alignment.bottomRight,
             ),
           ),
@@ -498,15 +393,15 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             AnimatedBuilder(
               animation: _shimmerCtrl,
-              builder: (_, __) => Transform.rotate(
+              builder: (_, _) => Transform.rotate(
                 angle: _shimmerCtrl.value * 2 * pi,
                 child: Container(
                   width: 60, height: 60,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: _kAccent, width: 3),
+                    border: Border.all(color: kAccent, width: 3),
                     gradient: SweepGradient(
-                      colors: [_kAccent.withOpacity(0), _kAccent],
+                      colors: [kAccent.withValues(alpha: 0), kAccent],
                     ),
                   ),
                 ),
@@ -561,7 +456,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                         const Color(0xFF1b4332),
                         const Color(0xFF0a2218),
                       ]
-                    : [_kPrimary, _kPrimaryMid, _kPrimary],
+                    : [kPrimary, kPrimaryMid, kPrimary],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -590,7 +485,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                       // Gregorian date
                       _datePill(
                         FontAwesomeIcons.calendarDays,
-                        prayerTimes?.date ?? '',
+                        '${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}',
                       ),
                     ],
                   ),
@@ -602,13 +497,13 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
+                      color: Colors.white.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(32),
                       border: Border.all(
-                          color: _kAccent.withOpacity(0.3), width: 1.5),
+                          color: kAccent.withValues(alpha: 0.3), width: 1.5),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.2),
+                          color: Colors.black.withValues(alpha: 0.2),
                           blurRadius: 30,
                           offset: const Offset(0, 10),
                         ),
@@ -621,13 +516,13 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 5),
                           decoration: BoxDecoration(
-                            color: _kAccent.withOpacity(0.18),
+                            color: kAccent.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: const Text(
                             'الصلاة القادمة',
                             style: TextStyle(
-                              color: _kAccentLight,
+                              color: kAccentLight,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.5,
@@ -646,11 +541,11 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 gradient: const RadialGradient(
-                                  colors: [_kAccentLight, _kAccent],
+                                  colors: [kAccentLight, kAccent],
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: _kAccent.withOpacity(0.4),
+                                    color: kAccent.withValues(alpha: 0.4),
                                     blurRadius: 20,
                                     spreadRadius: 2,
                                   ),
@@ -689,7 +584,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                                   ? nextTime.substring(0, 5)
                                   : nextTime,
                               style: const TextStyle(
-                                color: _kAccentLight,
+                                color: kAccentLight,
                                 fontSize: 30,
                                 fontWeight: FontWeight.bold,
                                 fontFamily: 'Cairo',
@@ -710,7 +605,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                                 children: [
                                   Container(
                                     height: 6,
-                                    color: Colors.white.withOpacity(0.1),
+                                    color: Colors.white.withValues(alpha: 0.1),
                                   ),
                                   FractionallySizedBox(
                                     widthFactor: progress,
@@ -718,7 +613,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                                       height: 6,
                                       decoration: BoxDecoration(
                                         gradient: const LinearGradient(
-                                          colors: [_kAccent, _kAccentLight],
+                                          colors: [kAccent, kAccentLight],
                                         ),
                                         borderRadius:
                                             BorderRadius.circular(8),
@@ -749,7 +644,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                                 // city
                                 Row(children: [
                                   const Icon(Icons.location_on_rounded,
-                                      color: _kAccent, size: 13),
+                                      color: kAccent, size: 13),
                                   const SizedBox(width: 4),
                                   Text(
                                     countryName.isNotEmpty
@@ -784,14 +679,14 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
+        color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.15), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: _kAccentLight, size: 12),
+          Icon(icon, color: kAccentLight, size: 12),
           const SizedBox(width: 6),
           Text(
             text,
@@ -819,11 +714,11 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
     // color logic
     Color cardBg;
     if (isCurrent) {
-      cardBg = _kPrimary;
+      cardBg = kPrimary;
     } else if (isNext) {
       cardBg = isDark
-          ? _kAccent.withOpacity(0.1)
-          : _kAccent.withOpacity(0.06);
+          ? kAccent.withValues(alpha: 0.1)
+          : kAccent.withValues(alpha: 0.06);
     } else {
       cardBg = isDark ? const Color(0xFF1A1A1A) : Colors.white;
     }
@@ -836,13 +731,13 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
         color: cardBg,
         borderRadius: BorderRadius.circular(22),
         border: isNext && !isCurrent
-            ? Border.all(color: _kAccent, width: 1.5)
+            ? Border.all(color: kAccent, width: 1.5)
             : Border.all(color: Colors.transparent, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: isCurrent
-                ? _kPrimary.withOpacity(0.35)
-                : Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                ? kPrimary.withValues(alpha: 0.35)
+                : Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
             blurRadius: isCurrent ? 20 : 12,
             offset: const Offset(0, 4),
           ),
@@ -866,8 +761,8 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                     )
                   : LinearGradient(
                       colors: [
-                        _kAccent.withOpacity(isDark ? 0.2 : 0.12),
-                        _kAccent.withOpacity(isDark ? 0.1 : 0.06),
+                        kAccent.withValues(alpha: isDark ? 0.2 : 0.12),
+                        kAccent.withValues(alpha: isDark ? 0.1 : 0.06),
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -875,15 +770,15 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isCurrent
-                    ? Colors.white.withOpacity(0.2)
-                    : _kAccent.withOpacity(0.2),
+                    ? Colors.white.withValues(alpha: 0.2)
+                    : kAccent.withValues(alpha: 0.2),
                 width: 1,
               ),
             ),
             child: Icon(
               meta.icon,
               size: 20,
-              color: isCurrent ? Colors.white : _kAccent,
+              color: isCurrent ? Colors.white : kAccent,
             ),
           ),
 
@@ -906,9 +801,9 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                     ),
                     const SizedBox(width: 8),
                     if (isCurrent)
-                      _badge('الآن', Colors.white, _kPrimary),
+                      _badge('الآن', Colors.white, kPrimary),
                     if (isNext && !isCurrent)
-                      _badge('قادمة', _kPrimary, _kAccent),
+                      _badge('قادمة', kPrimary, kAccent),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -935,7 +830,7 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                   fontFamily: 'Cairo',
-                  color: isCurrent ? Colors.white : _kAccent,
+                  color: isCurrent ? Colors.white : kAccent,
                 ),
               ),
               if (isSunrise)
@@ -957,9 +852,9 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: bgColor.withOpacity(0.15),
+        color: bgColor.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: bgColor.withOpacity(0.3), width: 1),
+        border: Border.all(color: bgColor.withValues(alpha: 0.3), width: 1),
       ),
       child: Text(
         text,
@@ -980,7 +875,7 @@ class _PrayerBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.025)
+      ..color = Colors.white.withValues(alpha: 0.025)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
 
@@ -996,7 +891,7 @@ class _PrayerBgPainter extends CustomPainter {
     }
 
     // star dots
-    final dotPaint = Paint()..color = Colors.white.withOpacity(0.06);
+    final dotPaint = Paint()..color = Colors.white.withValues(alpha: 0.06);
     final rng = Random(42);
     for (int i = 0; i < 30; i++) {
       canvas.drawCircle(
