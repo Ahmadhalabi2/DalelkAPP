@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="ar" dir="rtl">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -31,8 +31,18 @@
 
   <title>دليلك - تطبيقك الإسلامي الشامل</title>
   <link rel="manifest" href="manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0E3A46">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0E3A46; }
+    #loading { position: fixed; inset: 0; margin: auto; width: 112px; height: 112px; }
+  </style>
 </head>
 <body>
+  <img id="loading" src="icons/Icon-192.png" alt="دليلك">
+  <script>
+    addEventListener("flutter-first-frame", () => document.getElementById("loading").remove());
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -130,6 +131,23 @@ class DalelkApp extends StatelessWidget {
         supportedLocales: const [Locale('ar', 'EG')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: home,
+        // في المتصفح على شاشة عريضة: بعرض هاتف في الوسط
+        builder: (context, child) => kIsWeb
+            ? ColoredBox(
+                color: kPetrol,
+                child: Center(
+                  child: SizedBox(
+                    width: min(MediaQuery.sizeOf(context).width, 480),
+                    child: MediaQuery(
+                      data: MediaQuery.of(context).copyWith(
+                          size: Size(min(MediaQuery.sizeOf(context).width, 480),
+                              MediaQuery.sizeOf(context).height)),
+                      child: ClipRect(child: child!),
+                    ),
+                  ),
+                ),
+              )
+            : child!,
         onGenerateRoute: (settings) {
           final name = settings.name ?? '';
           final builder = _routes[name] ?? _quranRoute(name);

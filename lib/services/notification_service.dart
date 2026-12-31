@@ -15,6 +15,9 @@ import 'prayer_times_service.dart';
 final navigatorKey = GlobalKey<NavigatorState>();
 
 class NotificationService {
+  /// المتصفح لا يدعم التنبيهات المجدولة.
+  static const supported = !kIsWeb;
+
   static final _plugin = FlutterLocalNotificationsPlugin();
 
   static const _morningId = 1001;
@@ -120,6 +123,7 @@ class NotificationService {
 
   /// إشعار فتح التطبيق وهو مغلق تماماً لا يصل إلى onDidReceive.
   static Future<void> openLaunchRoute() async {
+    if (!supported) return;
     await init();
     final d = await _plugin.getNotificationAppLaunchDetails();
     if (d?.didNotificationLaunchApp ?? false) {
@@ -154,6 +158,7 @@ class NotificationService {
 
   /// دفعات الجدولة تعمل واحدة تلو الأخرى، كي لا تُعيد دفعة قديمة ما ألغاه المستخدم للتو.
   static Future<void> _inTurn(Future<void> Function() job) {
+    if (!supported) return Future.value();
     final run = _last.then((_) => job());
     _last = run.catchError((_) {}); // الخطأ يصل لصاحبه ولا يوقف ما بعده
     return run;

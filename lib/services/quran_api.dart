@@ -1,5 +1,4 @@
-import 'dart:isolate';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../utils/arabic_text.dart';
@@ -20,7 +19,7 @@ class QuranApi {
   static Future<Quran> load() => _quran ??= () async {
         final raw = await rootBundle.loadString('assets/quran/quran.txt',
             cache: false);
-        return Isolate.run(() => parseQuran(raw));
+        return compute(parseQuran, raw);
       }()
           .catchError((Object e) {
         _quran = null; // تُعاد المحاولة في الطلب التالي

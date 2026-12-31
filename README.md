@@ -33,6 +33,16 @@ flutter build appbundle --obfuscate --split-debug-info=build/symbols
 
 احتفظ بمجلد `build/symbols` مع كل إصدار، فبدونه لا تُقرأ تقارير الأعطال.
 
+## نسخة المتصفح
+
+**[جرّب التطبيق](https://ahmadhalabi2.github.io/DalelkAPP/)**. للعرض فقط: التنبيهات والبوصلة وتنزيل التلاوة تعمل في تطبيق أندرويد.
+
+تُنشر من فرع `gh-pages` بمحتوى `build/web` الناتج عن:
+
+```bash
+flutter build web --release --base-href /DalelkAPP/ --no-web-resources-cdn
+```
+
 ## البنية
 
 ```

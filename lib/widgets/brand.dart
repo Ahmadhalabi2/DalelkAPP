@@ -43,8 +43,10 @@ class _LogoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero), r = size.width / 2;
     canvas.drawPath(
-        Path.combine(
-            PathOperation.difference, khatamPath(c, r), _nichePath(c, r)),
+        // المحراب كله داخل النجمة، فيفرّغه evenOdd. (Path.combine لا يفرّغه على الويب)
+        khatamPath(c, r)
+          ..addPath(_nichePath(c, r), Offset.zero)
+          ..fillType = PathFillType.evenOdd,
         Paint()..color = color);
     final q = r * .115, y = c.dy + r * .12;
     canvas.drawPath(

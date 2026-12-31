@@ -51,6 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     if (mounted) setState(() => _prefs = prefs);
+    if (!NotificationService.supported) return;
     try {
       final permissions = await NotificationService.getPermissionsStatus();
       final pending = await NotificationService.pendingCount();
@@ -134,6 +135,11 @@ class _SettingsScreenState extends State<SettingsScreen>
 
     return [
       const SectionTitle('التنبيهات'),
+      if (!NotificationService.supported)
+        const AppCard(
+            child: Text('هذه نسخة المتصفح للتجربة. التنبيهات تعمل في تطبيق أندرويد.',
+                style: TextStyle(height: 1.7)))
+      else
       TileGroup(children: [
         if (!granted)
           RowTile(

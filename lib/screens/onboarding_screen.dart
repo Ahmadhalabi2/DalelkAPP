@@ -80,7 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             onTap: () => pickCity(context),
                           ),
                           const SizedBox(height: 12),
-                          _Step(
+                          if (NotificationService.supported) _Step(
                             icon: Icons.notifications_none_rounded,
                             title: _notified ? 'التنبيهات مفعّلة' : 'فعّل التنبيهات',
                             body: 'ليصلك وقت الصلاة ولو كان التطبيق مغلقاً.',
@@ -95,7 +95,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               style: FilledButton.styleFrom(
                                   backgroundColor: kSaffron,
                                   foregroundColor: const Color(0xFF1B1204)),
-                              child: Text(loc != null && _notified
+                              child: Text(loc != null &&
+                                      (_notified || !NotificationService.supported)
                                   ? 'ابدأ'
                                   : 'ابدأ وأكمل لاحقاً'),
                             ),

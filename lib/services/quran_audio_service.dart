@@ -102,11 +102,12 @@ class QuranAudioService extends ChangeNotifier {
   /// صيغة everyayah.com: https://everyayah.com/data/{subfolder}/{surah3digit}{ayah3digit}.mp3
   /// الملف المنزّل إن وُجد، وإلا البث من everyayah.com.
   Future<AudioSource> _source(int surah, int ayah) async {
-    final f = await RecitationFiles.instance.file(_reciter.subfolder, surah, ayah);
-    return await f.exists()
-        ? AudioSource.file(f.path)
-        : AudioSource.uri(Uri.parse('https://everyayah.com/data/'
-            '${_reciter.subfolder}/${RecitationFiles.fileName(surah, ayah)}'));
+    if (!kIsWeb) {
+      final f = await RecitationFiles.instance.file(_reciter.subfolder, surah, ayah);
+      if (await f.exists()) return AudioSource.file(f.path);
+    }
+    return AudioSource.uri(Uri.parse('https://everyayah.com/data/'
+        '${_reciter.subfolder}/${RecitationFiles.fileName(surah, ayah)}'));
   }
 
   /// تشغيل سورة كاملة ابتداءً من آية محددة

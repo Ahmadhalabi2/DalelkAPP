@@ -217,13 +217,15 @@ class _ArcPainter extends CustomPainter {
     if (sun) {
       canvas.drawCircle(c, 8.5, Paint()..color = const Color(0xFFF6C467));
     } else {
+      // هلال: قوس دائرة نصف قطرها 8.5 يقطعها قوس من دائرة 7.5
       canvas.drawPath(
-          Path.combine(
-              PathOperation.difference,
-              Path()..addOval(Rect.fromCircle(center: c, radius: 8.5)),
-              Path()
-                ..addOval(Rect.fromCircle(
-                    center: c + const Offset(-4, -3), radius: 7.5))),
+          Path()
+            ..moveTo(c.dx + 1.19, c.dy - 8.42)
+            ..arcToPoint(c + const Offset(-7.75, 3.5),
+                radius: const Radius.circular(8.5), largeArc: true)
+            ..arcToPoint(c + const Offset(1.19, -8.42),
+                radius: const Radius.circular(7.5), clockwise: false)
+            ..close(),
           Paint()..color = const Color(0xFFF4EBD2));
     }
   }

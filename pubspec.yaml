@@ -71,3 +71,6 @@ flutter:
     - family: AmiriQuran # نص المصحف: يرسم كل علامات الضبط ورقم الآية داخل علامتها
       fonts:
         - asset: assets/fonts/AmiriQuran-Regular.ttf
+    - family: Roboto # اسم مستعار للملف نفسه: يمنع الويب من تنزيل Roboto من خادم Google
+      fonts:
+        - asset: assets/fonts/PlexArabic-Regular.ttf

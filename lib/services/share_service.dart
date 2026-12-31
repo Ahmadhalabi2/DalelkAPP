@@ -1,8 +1,6 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/models.dart';
 import '../widgets/kit.dart';
@@ -56,10 +54,10 @@ Future<void> _shareImage(GlobalKey key, String text) async {
   final image = await boundary.toImage(pixelRatio: 3);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
-  final file = File('${(await getTemporaryDirectory()).path}/dalelk_share.png');
-  await file.writeAsBytes(data!.buffer.asUint8List());
   await SharePlus.instance.share(ShareParams(
-      files: [XFile(file.path, mimeType: 'image/png')], text: text));
+      files: [XFile.fromData(data!.buffer.asUint8List(), mimeType: 'image/png')],
+      fileNameOverrides: ['dalelk.png'],
+      text: text));
 }
 
 Future<void> shareAyah(BuildContext context, Ayah a) => shareCard(

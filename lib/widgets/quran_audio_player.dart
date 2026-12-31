@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
@@ -114,7 +115,7 @@ class _QuranAudioPlayerState extends State<QuranAudioPlayer> {
             ),
           const SizedBox(height: 10),
           const Divider(),
-          _DownloadTile(audio.reciter.subfolder, _surah, widget.ayahCount),
+          if (!kIsWeb) _DownloadTile(audio.reciter.subfolder, _surah, widget.ayahCount),
         ]),
       ),
     );
