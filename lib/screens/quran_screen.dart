@@ -77,7 +77,7 @@ class _Resume extends StatelessWidget {
                   onPressed: () =>
                       Navigator.pushNamed(context, '/quran/page/$page'),
                   icon: Icon(icon, size: 20),
-                  label: Text('$label ${ar(page)}'),
+                  label: QuranDigits('$label ${ar(page)}'),
                 ),
               );
           return Padding(
@@ -117,12 +117,12 @@ class SurahTile extends StatelessWidget {
                       style: TextStyle(
                           fontFamily: kDisplayFont, wordSpacing: 4,
                           fontSize: 20, height: 1.3, color: p.ink)),
-                  Text(
+                  QuranDigits(
                       '${surah.isMeccan ? 'مكية' : 'مدنية'}، ${ayat(surah.ayahCount)}',
                       style: TextStyle(fontSize: 13, color: p.muted)),
                 ]),
           ),
-          Text(ar(surah.startPage),
+          QuranDigits(ar(surah.startPage),
               style: TextStyle(fontSize: 15, color: p.muted)),
         ]),
       ),
@@ -152,15 +152,15 @@ class _JuzTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('الجزء ${ar(juz)}',
+                  QuranDigits('الجزء ${ar(juz)}',
                       style: TextStyle(
                           fontFamily: kDisplayFont, wordSpacing: 4,
                           fontSize: 20, height: 1.3, color: p.ink)),
-                  Text('يبدأ من ${start.surahName}، الآية ${ar(start.numberInSurah)}',
+                  QuranDigits('يبدأ من ${start.surahName}، الآية ${ar(start.numberInSurah)}',
                       style: TextStyle(fontSize: 13, color: p.muted)),
                 ]),
           ),
-          Text(ar(page), style: TextStyle(fontSize: 15, color: p.muted)),
+          QuranDigits(ar(page), style: TextStyle(fontSize: 15, color: p.muted)),
         ]),
       ),
     );

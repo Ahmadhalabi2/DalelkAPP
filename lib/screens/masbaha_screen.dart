@@ -164,7 +164,7 @@ class _MasbahaScreenState extends State<MasbahaScreen> {
         Center(
           child: Semantics(
             button: true,
-            label: 'تسبيح، $count من $target',
+            label: 'تسبيح، ${ar(count)} من ${ar(target)}',
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: increment,

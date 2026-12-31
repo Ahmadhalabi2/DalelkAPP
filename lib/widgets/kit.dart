@@ -36,6 +36,37 @@ class AppCard extends StatelessWidget {
   }
 }
 
+/// نص في قسم القرآن أرقامه بخط أميري كالمصحف المطبوع،
+/// لأن ٥ و١ في خط الواجهة تشبهان O وI اللاتينيتين.
+class QuranDigits extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  const QuranDigits(this.text, {super.key, this.style, this.textAlign});
+
+  static final _runs = RegExp('[٠-٩]+|[^٠-٩]+');
+
+  @override
+  Widget build(BuildContext context) {
+    final size = style?.fontSize ?? DefaultTextStyle.of(context).style.fontSize ?? 14;
+    final digits = TextStyle(
+        fontFamily: kNaskhFont,
+        fontSize: size * 1.3,
+        height: 1,
+        fontWeight: FontWeight.w400);
+    return Text.rich(
+      TextSpan(children: [
+        for (final m in _runs.allMatches(text))
+          TextSpan(
+              text: m[0],
+              style: m[0]!.startsWith(RegExp('[٠-٩]')) ? digits : null),
+      ]),
+      style: style,
+      textAlign: textAlign,
+    );
+  }
+}
+
 class SectionTitle extends StatelessWidget {
   final String text;
   final Widget? trailing;

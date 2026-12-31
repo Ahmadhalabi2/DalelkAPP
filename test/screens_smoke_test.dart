@@ -104,6 +104,28 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('أرقام الصفحات عربية تقليدية، حتى التي يكتبها المستخدم', (t) async {
+    await pumpApp(t, const ReaderScreen(page: 50));
+    final label = find.text('صفحة ٥٠ من ٦٠٤');
+    expect(label, findsOneWidget);
+    (t.widget<RichText>(find.descendant(of: label, matching: find.byType(RichText)))
+            .text)
+        .visitChildren((s) {
+      final text = (s as TextSpan).text ?? '';
+      if (text.contains(RegExp('[٠-٩]'))) expect(s.style?.fontFamily, 'Amiri');
+      return true;
+    });
+    await t.tap(label);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), '293');
+    await t.pump();
+    expect(find.text('٢٩٣'), findsOneWidget);
+    await t.tap(find.text('انتقال'));
+    await t.pumpAndSettle();
+    expect(find.text('صفحة ٢٩٣ من ٦٠٤'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('بلا مدينة محددة', (t) async {
     for (final s in const [
       HomeScreen(), PrayerTimesScreen(), QiblaScreen(), RamadanScreen(),
