@@ -187,13 +187,16 @@ class Skyline extends CustomPainter {
 
 /// فوانيس معلّقة من أعلى الشاشة، لرمضان والعيد.
 class Lanterns extends CustomPainter {
-  const Lanterns();
+  /// بلا الفانوس الصغير الأيمن، حيث يكون التاريخ خلفه.
+  final bool clearDate;
+  const Lanterns({this.clearDate = false});
 
   @override
   void paint(Canvas canvas, Size size) {
     for (final (x, drop, s) in const [
       (.07, .52, 1.0), (.17, .30, .72), (.84, .34, .72), (.94, .58, 1.0),
     ]) {
+      if (clearDate && x == .84) continue;
       final cx = x * size.width, top = drop * size.height, u = 11.0 * s;
       final line = Paint()
         ..color = Colors.white.withValues(alpha: .35)
@@ -224,5 +227,5 @@ class Lanterns extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(Lanterns old) => false;
+  bool shouldRepaint(Lanterns old) => old.clearDate != clearDate;
 }

@@ -88,6 +88,8 @@ ThemeData buildTheme(Brightness brightness) {
     outlineVariant: p.line,
   );
   final button = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+  Color picked(Color on, Color off) => WidgetStateColor.resolveWith(
+      (s) => s.contains(WidgetState.selected) ? on : off);
   const label = TextStyle(
       fontFamily: kTextFont, fontWeight: FontWeight.w600, fontSize: 15);
   return ThemeData(
@@ -157,6 +159,16 @@ ThemeData buildTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       titleTextStyle:
           TextStyle(fontFamily: kDisplayFont, wordSpacing: 4, fontSize: 21, color: p.ink),
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: p.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      dialBackgroundColor: p.bg,
+      hourMinuteColor: picked(p.tint, p.bg),
+      hourMinuteTextColor: picked(p.primary, p.ink),
+      dayPeriodColor: picked(p.tint, p.surface),
+      dayPeriodTextColor: picked(p.primary, p.muted),
+      dayPeriodBorderSide: BorderSide(color: p.line),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

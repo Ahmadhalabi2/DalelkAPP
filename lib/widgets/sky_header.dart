@@ -60,7 +60,7 @@ class SkyHeader extends StatelessWidget {
                 left: 0, right: 0, top: 0, height: 230,
                 child: IgnorePointer(
                     child: RepaintBoundary(
-                        child: CustomPaint(painter: Lanterns()))),
+                        child: CustomPaint(painter: Lanterns(clearDate: true)))),
               ),
             SafeArea(
               bottom: false,
