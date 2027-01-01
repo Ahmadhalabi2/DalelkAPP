@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../main.dart';
 import '../services/adhan_sound.dart';
-import '../services/backup.dart';
 import '../services/hijri_service.dart';
 import '../services/khatma_plan.dart';
 import '../services/notification_service.dart';
@@ -88,12 +86,20 @@ class _SettingsScreenState extends State<SettingsScreen>
     await _apply(schedule);
   }
 
-  Future<void> _pickTime(String key, int hour, int minute) async {
+  /// اختيار الوقت يشغّل التذكير أيضاً، ولو كان مطفأً.
+  Future<void> _pickTime(
+      String key, String title, int hour, int minute) async {
     final t = await showTimePicker(
-        context: context, initialTime: TimeOfDay(hour: hour, minute: minute));
+        context: context,
+        helpText: title,
+        initialTime: TimeOfDay(hour: hour, minute: minute));
     if (t == null) return;
     await _prefs!.setInt('notif_${key}_hour', t.hour);
     await _prefs!.setInt('notif_${key}_min', t.minute);
+    await _prefs!.setBool('notif_$key', true);
+    if (mounted) {
+      showMessage(context, '$title: التذكير الساعة ${formatHm(t.hour, t.minute)}');
+    }
     await _apply(NotificationService.scheduleAzkar);
   }
 
@@ -183,37 +189,6 @@ class _SettingsScreenState extends State<SettingsScreen>
         ],
       ]),
     );
-  }
-
-  Future<void> _saveBackup() async {
-    try {
-      if (await Backup.save() && mounted) {
-        showMessage(context, 'حُفظت النسخة. انقلها إلى هاتفك الجديد.');
-      }
-    } catch (e) {
-      debugPrint('Backup failed: $e');
-      if (mounted) showMessage(context, 'تعذّر حفظ الملف');
-    }
-  }
-
-  Future<void> _restoreBackup() async {
-    try {
-      final text = await Backup.pick();
-      if (text == null || !mounted) return;
-      if (!await confirm(context,
-          title: 'استعادة النسخة',
-          body: 'تحلّ محل كل ما هو محفوظ الآن على هذا الهاتف: العلامة والختمة والمسبحة والإعدادات.',
-          action: 'استعد')) {
-        return;
-      }
-      await Backup.restore(text);
-      await startApp();
-    } on BackupInvalid {
-      if (mounted) showMessage(context, 'هذا الملف ليس نسخة من دليلك');
-    } catch (e) {
-      debugPrint('Restore failed: $e');
-      if (mounted) showMessage(context, 'تعذّرت قراءة الملف');
-    }
   }
 
   @override
@@ -332,7 +307,8 @@ class _SettingsScreenState extends State<SettingsScreen>
               NotificationService.schedulePrayers),
         ),
       ]),
-      const SectionTitle('الأذكار والورد'),
+      SectionTitle(
+          KhatmaPlan.current.value == null ? 'الأذكار' : 'الأذكار والورد'),
       TileGroup(children: [
         for (final (key, title, defaultHour) in [
           if (KhatmaPlan.current.value != null)
@@ -343,15 +319,28 @@ class _SettingsScreenState extends State<SettingsScreen>
             final on = prefs.getBool('notif_$key') ?? true;
             final h = prefs.getInt('notif_${key}_hour') ?? defaultHour;
             final m = prefs.getInt('notif_${key}_min') ?? 0;
-            return ListTile(
-              title: Text(title, style: const TextStyle(fontSize: 15.5)),
-              subtitle: Text(formatHm(h, m),
-                  style: TextStyle(color: on ? p.primary : p.muted)),
-              onTap: on ? () => _pickTime(key, h, m) : null,
-              trailing: Switch(
-                  value: on,
-                  onChanged: (v) => _setBool(
-                      'notif_$key', v, NotificationService.scheduleAzkar)),
+            return Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 10, 8),
+              child: Row(children: [
+                Expanded(
+                    child: Text(title,
+                        style: TextStyle(fontSize: 15.5, color: p.ink))),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: on ? p.primary : p.muted,
+                      side: BorderSide(color: p.line),
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  onPressed: () => _pickTime(key, title, h, m),
+                  icon: const Icon(Icons.schedule_rounded, size: 18),
+                  label: Text(formatHm(h, m)),
+                ),
+                const SizedBox(width: 8),
+                Switch(
+                    value: on,
+                    onChanged: (v) => _setBool(
+                        'notif_$key', v, NotificationService.scheduleAzkar)),
+              ]),
             );
           }(),
       ]),
@@ -401,21 +390,6 @@ class _SettingsScreenState extends State<SettingsScreen>
           ]),
         ),
       ]),
-      if (Backup.supported) ...[
-        const SectionTitle('النسخة الاحتياطية'),
-        TileGroup(children: [
-          RowTile(
-              icon: Icons.save_alt_rounded,
-              title: 'احفظ نسخة في ملف',
-              subtitle: 'العلامة والختمة والمسبحة والإعدادات ومدينتك',
-              onTap: _saveBackup),
-          RowTile(
-              icon: Icons.settings_backup_restore_rounded,
-              title: 'استعد من ملف',
-              subtitle: 'على هاتف جديد أو بعد إعادة التثبيت',
-              onTap: _restoreBackup),
-        ]),
-      ],
     ];
   }
 

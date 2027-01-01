@@ -1,17 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dalelk/main.dart';
 import 'package:dalelk/services/adhan_sound.dart';
-import 'package:dalelk/services/backup.dart';
 import 'package:dalelk/services/home_widget.dart';
 import 'package:dalelk/services/khatma_plan.dart';
 import 'package:dalelk/services/notification_service.dart';
 import 'package:dalelk/services/prayer_times_service.dart';
 import 'package:dalelk/services/quran_api.dart';
-import 'package:dalelk/services/reading_progress.dart';
 import 'package:dalelk/services/tafsir.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -175,39 +171,6 @@ void main() {
     }
   });
 
-  group('النسخة الاحتياطية', () {
-    const all = {
-      'last_quran_page': 128,
-      'audio_speed': 1.0,
-      'dark_mode': true,
-      'prayer_city': 'دمشق',
-      'list': ['أ', 'ب'],
-    };
-
-    test('تعيد كل شيء بنوعه، وتزيل ما لم يكن فيها', () async {
-      SharedPreferences.setMockInitialValues(all);
-      final text = await Backup.encode();
-      SharedPreferences.setMockInitialValues({'last_quran_page': 3, 'extra': 1});
-      await Backup.restore(text);
-      final prefs = await SharedPreferences.getInstance();
-      expect({for (final k in prefs.getKeys()) k: prefs.get(k)}, all);
-      expect(prefs.getDouble('audio_speed'), 1.0);
-    });
-
-    test('ملف غريب يُرفض ولا يمسّ المحفوظ', () async {
-      SharedPreferences.setMockInitialValues(all);
-      for (final bad in [
-        '', 'نص', '[]', '{"app":"other","version":1,"data":{}}',
-        '{"app":"dalelk","version":1}',
-        '{"app":"dalelk","version":1,"data":{"a":{"b":1}}}',
-      ]) {
-        await expectLater(Backup.restore(bad), throwsA(isA<BackupInvalid>()),
-            reason: bad);
-      }
-      expect((await SharedPreferences.getInstance()).getInt('last_quran_page'), 128);
-    });
-  });
-
   test('التفسير: لكل آية سطرها', () async {
     final quran = await QuranApi.load();
     expect(await Tafsir.of(quran, quran.ayah(1, 1)), isNotEmpty);
@@ -237,28 +200,5 @@ void main() {
     await stay(2, 9);
     expect(reached(), 2);
     tracker.dispose();
-  });
-
-  testWidgets('بعد الاستعادة يبدأ التطبيق من المحفوظ الجديد', (t) async {
-    await loadFonts();
-    const old = {'onboarded': true, 'last_quran_page': 3};
-    SharedPreferences.setMockInitialValues(old);
-    await startApp();
-    await t.pump();
-    navigatorKey.currentState!.pushNamed('/settings');
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    expect(find.text('الإعدادات'), findsOneWidget);
-
-    await Backup.restore(
-        '{"app":"dalelk","version":1,"data":{"onboarded":true,"last_quran_page":128}}');
-    final restart = startApp();
-    await t.pump();
-    await restart;
-    await t.pump();
-    expect(ReadingProgress.bookmark.value, 128);
-    expect(find.text('الإعدادات'), findsNothing);
-    await t.pumpWidget(const SizedBox.shrink());
-    await t.pump(const Duration(seconds: 3));
   });
 }

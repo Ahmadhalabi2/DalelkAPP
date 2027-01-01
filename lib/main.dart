@@ -45,16 +45,7 @@ Future<void> main() async {
   });
 
   QuranAudioService().init();
-  await startApp();
-}
 
-/// يبني التطبيق من المحفوظ. يُستدعى أيضاً بعد استعادة نسخة احتياطية، فيبدأ كل شيء من جديد.
-Future<void> startApp() async {
-  if (navigatorKey.currentState != null) {
-    // مفتاح التنقل عام، فلولا هذا لانتقلت الشاشات القديمة كما هي إلى التطبيق الجديد
-    runApp(const SizedBox());
-    await WidgetsBinding.instance.endOfFrame;
-  }
   // الإعدادات تُقرأ قبل أول إطار (ملف محلي صغير) فلا يومض المظهر أو المدينة
   final prefs = await SharedPreferences.getInstance();
   HijriService.read(prefs);
@@ -66,7 +57,6 @@ Future<void> startApp() async {
       (location != null || prefs.containsKey('permissions_requested'));
 
   runApp(MultiProvider(
-    key: UniqueKey(),
     providers: [
       ChangeNotifierProvider(create: (_) => ThemeService(ThemeService.read(prefs))),
       ChangeNotifierProvider(create: (_) => ReaderSettings(prefs)),

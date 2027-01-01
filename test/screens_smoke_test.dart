@@ -152,6 +152,28 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('اختيار وقت الذكر يحفظه ويشغّل تذكيره المطفأ', (t) async {
+    SharedPreferences.setMockInitialValues({'notif_morning': false});
+    await pumpApp(t, const SettingsScreen());
+    final time = find.text('٦:٠٠ ص');
+    await t.scrollUntilVisible(time, 300,
+        scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(time);
+    await t.pumpAndSettle();
+    await t.tap(time);
+    await t.pumpAndSettle();
+    await t.tap(find.text('م').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text(MaterialLocalizations.of(
+            t.element(find.byType(TimePickerDialog)))
+        .okButtonLabel));
+    await t.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('notif_morning_hour'), 18);
+    expect(prefs.getBool('notif_morning'), isTrue);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('إتمام الورد يُسجَّل ويمكن التراجع عنه', (t) async {
     addTearDown(() => KhatmaPlan.current.value = null);
     await KhatmaPlan.start(DateTime.now().add(const Duration(days: 29)));
