@@ -121,7 +121,9 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
                 sliver: SliverList.separated(
                   itemCount: _to - _from + 1,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) => _ayahCard(quran.ayah(_surah, _from + i)),
+                  itemBuilder: (_, i) => Builder(
+                      builder: (context) =>
+                          _ayahCard(context, quran.ayah(_surah, _from + i))),
                 ),
               ),
             ]),
@@ -224,7 +226,7 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
     ]);
   }
 
-  Widget _ayahCard(Ayah a) {
+  Widget _ayahCard(BuildContext context, Ayah a) {
     final p = context.palette;
     final n = a.numberInSurah;
     final playing = context.select<QuranAudioService, bool>(
