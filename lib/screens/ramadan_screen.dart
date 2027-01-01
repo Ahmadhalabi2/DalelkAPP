@@ -78,6 +78,11 @@ class _RamadanScreenState extends State<RamadanScreen> {
                     : null,
                 controlAffinity: ListTileControlAffinity.leading,
               ),
+            RowTile(
+                icon: Icons.event_note_outlined,
+                title: 'خطة الختمة',
+                subtitle: 'ورد محسوب لكل يوم حتى نهاية الشهر',
+                onTap: () => Navigator.pushNamed(context, '/quran-tracker')),
           ]),
           SectionTitle('صيامك',
               trailing: Text(
@@ -103,6 +108,16 @@ class _RamadanScreenState extends State<RamadanScreen> {
               ],
             ),
           ),
+        ],
+        if (!inRamadan) ...[
+          const SizedBox(height: 12),
+          TileGroup(children: [
+            RowTile(
+                icon: Icons.event_note_outlined,
+                title: 'خطة الختمة',
+                subtitle: 'ورد محسوب لكل يوم حتى نهاية رمضان',
+                onTap: () => Navigator.pushNamed(context, '/quran-tracker')),
+          ]),
         ],
         const SectionTitle('أدعية رمضان'),
         const _Dua('عند الإفطار',

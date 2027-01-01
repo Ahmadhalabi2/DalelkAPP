@@ -8,6 +8,7 @@ import '../services/quran_api.dart';
 import '../services/reading_progress.dart';
 import '../services/share_service.dart';
 import '../widgets/app_shell.dart';
+import '../widgets/khatma_plan_view.dart';
 import '../widgets/kit.dart';
 import '../widgets/sky_header.dart';
 import 'city_picker.dart';
@@ -31,6 +32,7 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _SeasonCard(),
+                  KhatmaTodayCard(),
                   _ContinueReading(),
                   SizedBox(height: 12),
                   _QuickRow(),

@@ -8,7 +8,10 @@ import 'package:timezone/timezone.dart' as tz;
 import '../theme/app_theme.dart';
 import '../utils/arabic_format.dart';
 import '../widgets/app_shell.dart';
+import 'adhan_sound.dart';
 import 'hijri_service.dart';
+import 'home_widget.dart';
+import 'khatma_plan.dart';
 import 'prayer_times_service.dart';
 
 /// مفتاح التنقل العام — يُستخدم لفتح الشاشة المناسبة عند الضغط على إشعار.
@@ -23,6 +26,7 @@ class NotificationService {
   static const _morningId = 1001;
   static const _eveningId = 1002;
   static const _sleepId = 1003;
+  static const _khatmaBase = 1010, _khatmaDays = 7; // كل يوم بورده
   static const _fridayId = 2001;
   static const _dayBase = 3000; // 3000 + اليوم × 10 + النوع
   static const _suhoor = 5, _evening = 6, _eid = 7, _renew = 8;
@@ -54,6 +58,11 @@ class NotificationService {
     'prayer_channel', 'مواقيت الصلاة',
     description: 'إشعارات أوقات الصلوات الخمس',
     importance: Importance.max,
+  );
+  static const _khatmaChannel = AndroidNotificationChannel(
+    'khatma_channel', 'خطة الختمة',
+    description: 'تذكير يومي بورد القرآن',
+    importance: Importance.high,
   );
   static const _fridayChannel = AndroidNotificationChannel(
     'friday_channel', 'تذكير الجمعة',
@@ -95,10 +104,34 @@ class NotificationService {
     final android = _android;
     if (android != null) {
       for (final c in [
-        _azkarChannel, _prayerChannel, _fridayChannel, _seasonChannel,
+        _azkarChannel, _prayerChannel, _khatmaChannel, _fridayChannel,
+        _seasonChannel,
       ]) {
         await android.createNotificationChannel(c);
       }
+    }
+  }
+
+  /// صوت القناة في أندرويد لا يتغير بعد إنشائها، فلكل تسجيل قناته.
+  static AndroidNotificationChannel _adhanChannel(String file) =>
+      AndroidNotificationChannel(
+        file, 'الأذان',
+        description: 'صوت الأذان عند دخول وقت الصلاة',
+        importance: Importance.max,
+        sound: RawResourceAndroidNotificationSound(file),
+      );
+
+  /// القناة التي يصل عليها تنبيه هذه الصلاة عند دخول وقتها.
+  static AndroidNotificationChannel _channelFor(AdhanSound sound, String prayer) {
+    final file = AdhanSound.supported ? sound.fileFor(prayer) : null;
+    return file == null ? _prayerChannel : _adhanChannel(file);
+  }
+
+  /// لا تبقى في إعدادات النظام إلا قنوات الصوت المختار.
+  static Future<void> _dropUnusedAdhanChannels(AdhanSound sound) async {
+    final used = {for (final p in prayerKeys.keys) sound.fileFor(p)};
+    for (final f in AdhanSound.allFiles) {
+      if (!used.contains(f)) await _android?.deleteNotificationChannel(f);
     }
   }
 
@@ -171,6 +204,7 @@ class NotificationService {
           c.id, c.name,
           channelDescription: c.description,
           importance: c.importance,
+          sound: c.sound,
           priority: Priority.max,
           category: AndroidNotificationCategory.reminder,
           visibility: NotificationVisibility.public,
@@ -216,8 +250,8 @@ class NotificationService {
     }
   }
 
-  // ─── الأذكار والجمعة ─────────────────────────
-  /// تجدول الأذكار وتذكير الجمعة حسب إعدادات المستخدم.
+  // ─── الأذكار والختمة والجمعة ─────────────────
+  /// تجدول الأذكار وورد الختمة وتذكير الجمعة حسب إعدادات المستخدم.
   static Future<void> scheduleAzkar() => _inTurn(_scheduleAzkar);
 
   static Future<void> _scheduleAzkar() async {
@@ -248,6 +282,8 @@ class NotificationService {
     await daily(_sleepId, 'sleep', 'أذكار النوم',
         'اختم يومك بذكر الله قبل أن تنام.', 22);
 
+    await _scheduleKhatma(prefs, now);
+
     if (!(prefs.getBool('notif_friday') ?? true)) {
       return _plugin.cancel(_fridayId);
     }
@@ -264,6 +300,32 @@ class NotificationService {
     );
   }
 
+  /// ورد كل يوم كما يصير إن لم يقرأ قبله، ويُعاد حسابه كلما قرأ.
+  static Future<void> _scheduleKhatma(
+      SharedPreferences prefs, tz.TZDateTime now) async {
+    final plan = KhatmaPlan.current.value;
+    final on = prefs.getBool('notif_khatma') ?? true;
+    for (var i = 0; i < _khatmaDays; i++) {
+      final at = tz.TZDateTime(
+          now.location, now.year, now.month, now.day + i,
+          prefs.getInt('notif_khatma_hour') ?? KhatmaPlan.defaultHour,
+          prefs.getInt('notif_khatma_min') ?? 0);
+      final today = plan?.on(at);
+      if (!on || today == null || today.doneToday || !at.isAfter(now)) {
+        await _plugin.cancel(_khatmaBase + i);
+        continue;
+      }
+      await _schedule(
+        id: _khatmaBase + i,
+        title: 'وردك اليوم',
+        body: today.summary,
+        at: at,
+        channel: _khatmaChannel,
+        route: '/quran/page/${today.nextPage}',
+      );
+    }
+  }
+
   // ─── الصلاة ورمضان والعيد ────────────────────
   static Future<void> saveOffset(int minutes) async {
     final prefs = await SharedPreferences.getInstance();
@@ -277,9 +339,11 @@ class NotificationService {
   static Future<void> _schedulePrayers() async {
     final loc = await PrayerTimesService.savedLocation();
     if (loc == null) return;
+    await HomeWidget.update(loc);
     await init();
     _exact = null;
     final prefs = await SharedPreferences.getInstance();
+    final sound = AdhanSound.read(prefs);
     final offset = prefs.getInt(_offsetKey) ?? 0;
     final suhoorOn = prefs.getBool(suhoorKey) ?? true;
     final seasonOn = prefs.getBool(seasonKey) ?? true;
@@ -318,7 +382,7 @@ class NotificationService {
                   ? 'ذهب الظمأ وابتلّت العروق وثبت الأجر إن شاء الله'
                   : 'أذان $name الآن، ${formatTime(time)}',
           time.subtract(Duration(minutes: offset)),
-          _prayerChannel,
+          offset > 0 ? _prayerChannel : _channelFor(sound, name),
           iftar ? '/ramadan' : '/prayer-times',
         );
       }
@@ -355,6 +419,8 @@ class NotificationService {
       }
     }
 
+    await _dropUnusedAdhanChannels(sound);
+
     // احذف ما لم يعد مطلوباً، ومعه معرّفات الإصدار السابق (2010-2059)
     for (final r in await _plugin.pendingNotificationRequests()) {
       final old = r.id >= 2010 && r.id < 2060;
@@ -375,12 +441,13 @@ class NotificationService {
   static Future<void> scheduleTest() async {
     await init();
     _exact = null;
+    final sound = AdhanSound.read(await SharedPreferences.getInstance());
     await _schedule(
       id: _testId,
       title: 'التنبيهات تعمل',
       body: 'هكذا سيصلك تنبيه الصلاة إن شاء الله.',
       at: tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10)),
-      channel: _prayerChannel,
+      channel: _channelFor(sound, 'الظهر'),
       route: '/prayer-times',
     );
   }

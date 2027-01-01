@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
+import '../services/khatma_plan.dart';
 import '../services/quran_api.dart';
 import '../services/quran_audio_service.dart';
 import '../services/reader_settings.dart';
 import '../services/reading_progress.dart';
 import '../services/share_service.dart';
+import '../widgets/khatma_plan_view.dart';
 import '../widgets/kit.dart';
 import '../widgets/mushaf_page.dart';
 import '../widgets/quran_audio_player.dart';
@@ -27,6 +29,9 @@ class ReaderScreen extends StatefulWidget {
 class _ReaderScreenState extends State<ReaderScreen> {
   static const _screen = MethodChannel('dalelk/screen');
   final _audio = QuranAudioService();
+  late final _khatma = KhatmaTracker(onFinished: () {
+    if (mounted) showKhatmaDone(context);
+  });
   PageController? _pages;
   Quran? _quran;
   bool _failed = false;
@@ -56,6 +61,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         _pages = PageController(initialPage: _page - 1);
       });
       ReadingProgress.saveLast(_page);
+      _khatma.open(_page);
       // الأدوات تعرّف بنفسها لحظة ثم تترك الصفحة كاملة
       _intro = Timer(const Duration(milliseconds: 2500), () => _setTools(false));
     } catch (e) {
@@ -68,6 +74,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   void dispose() {
     _audio.removeListener(_followAudio);
     _intro?.cancel();
+    _khatma.dispose();
     _pages?.dispose();
     _keepScreenOn(false);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -104,6 +111,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   void _onPageChanged(int index) {
     setState(() => _page = index + 1);
     ReadingProgress.saveLast(_page);
+    _khatma.open(_page);
   }
 
   Ayah get _first => _quran!.page(_page).first;

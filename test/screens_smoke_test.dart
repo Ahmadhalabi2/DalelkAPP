@@ -5,6 +5,7 @@ import 'package:dalelk/screens/home_screen.dart';
 import 'package:dalelk/screens/islamic_calendar_screen.dart';
 import 'package:dalelk/screens/islamic_quiz_screen.dart';
 import 'package:dalelk/screens/masbaha_screen.dart';
+import 'package:dalelk/screens/memorize_screen.dart';
 import 'package:dalelk/screens/more_screen.dart';
 import 'package:dalelk/screens/onboarding_screen.dart';
 import 'package:dalelk/screens/prayer_times_screen.dart';
@@ -17,8 +18,11 @@ import 'package:dalelk/screens/reader_screen.dart';
 import 'package:dalelk/screens/settings_screen.dart';
 import 'package:dalelk/screens/simple_screens.dart';
 import 'package:dalelk/services/hijri_service.dart';
+import 'package:dalelk/services/khatma_plan.dart';
 import 'package:dalelk/services/quran_api.dart';
 import 'package:dalelk/widgets/app_shell.dart';
+import 'package:dalelk/widgets/khatma_plan_view.dart';
+import 'package:dalelk/widgets/tafsir_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -79,6 +83,7 @@ void main() {
     'الأسماء': () => const AsmaAllahScreen(),
     'التقويم': () => const IslamicCalendarScreen(),
     'الاختبار': () => const IslamicQuizScreen(),
+    'الحفظ': () => const MemorizeScreen(),
     'الختمة': () => const QuranTrackerScreen(),
     'الأدعية': () => const DuaaScreen(),
     'رمضان': () => const RamadanScreen(),
@@ -117,6 +122,47 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('صفحة ٢٩٣ من ٦٠٤'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('خطة الختمة في الرئيسية وشاشتها وورقتها والتفسير', (t) async {
+    addTearDown(() => KhatmaPlan.current.value = null);
+    SharedPreferences.setMockInitialValues({'adhan_mode': 'full'});
+    await KhatmaPlan.start(DateTime.now().add(const Duration(days: 29)), from: 42);
+    for (final s in const [
+      HomeScreen(), QuranTrackerScreen(), RamadanScreen(), SettingsScreen(),
+    ]) {
+      await check(t, s);
+    }
+    final quran = (await t.runAsync(QuranApi.load))!;
+    for (final open in <void Function(BuildContext)>[
+      editKhatmaPlan,
+      (c) => showTafsir(c, quran, quran.ayah(2, 282)),
+    ]) {
+      await pumpApp(t, Builder(builder: (c) => Scaffold(
+          body: TextButton(onPressed: () => open(c), child: const Text('افتح')))),
+          size: const Size(340, 620), textScale: 1.3);
+      await t.tap(find.text('افتح'));
+      for (var i = 0; i < 5; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 200));
+      }
+      expect(t.takeException(), isNull);
+      expect(visibleTexts(t).where(latin.hasMatch), isEmpty);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('إتمام الورد يُسجَّل ويمكن التراجع عنه', (t) async {
+    addTearDown(() => KhatmaPlan.current.value = null);
+    await KhatmaPlan.start(DateTime.now().add(const Duration(days: 29)));
+    await pumpApp(t, const QuranTrackerScreen());
+    await t.tap(find.text('أتممته'));
+    await t.pumpAndSettle();
+    expect(find.text('أتممت ورد اليوم'), findsOneWidget);
+    await t.tap(find.text('تراجع'));
+    await t.pumpAndSettle();
+    expect(KhatmaPlan.current.value!.reached, 0);
+    expect(find.text('ورد اليوم'), findsOneWidget);
   });
 
   testWidgets('بلا مدينة محددة', (t) async {

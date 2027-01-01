@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../main.dart';
+import '../services/adhan_sound.dart';
+import '../services/backup.dart';
 import '../services/hijri_service.dart';
+import '../services/khatma_plan.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_state.dart';
 import '../services/theme_service.dart';
@@ -25,6 +29,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     ('sleep', 'أذكار النوم', 22),
     ('friday', 'سورة الكهف يوم الجمعة', 8),
   ];
+  final _preview = AdhanPreview();
+  bool _listening = false;
   SharedPreferences? _prefs;
   Map<String, bool> _permissions = const {};
   int _pending = 0;
@@ -39,6 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _preview.dispose();
     super.dispose();
   }
 
@@ -109,6 +116,103 @@ class _SettingsScreenState extends State<SettingsScreen>
     } catch (e) {
       debugPrint('Test failed: $e');
       if (mounted) showMessage(context, 'تعذّر إرسال التنبيه التجريبي');
+    }
+  }
+
+  Future<void> _setSound(AdhanSound sound) async {
+    await _preview.stop();
+    await sound.save();
+    await _apply(NotificationService.schedulePrayers);
+  }
+
+  Future<void> _listen(String file) async {
+    if (_listening) return _preview.stop();
+    setState(() => _listening = true);
+    try {
+      await _preview.play(file);
+    } catch (e) {
+      debugPrint('Adhan preview failed: $e');
+      if (mounted) showMessage(context, 'تعذّر تشغيل الصوت');
+    }
+    if (mounted) setState(() => _listening = false);
+  }
+
+  Widget _adhanSection(SharedPreferences prefs, int offset) {
+    final p = context.palette;
+    final sound = AdhanSound.read(prefs);
+    final file = sound.fileFor('الظهر');
+    Widget listen(String label, String file) => TextButton.icon(
+        onPressed: () => _listen(file),
+        icon: Icon(_listening ? Icons.stop_rounded : Icons.play_arrow_rounded),
+        label: Text(_listening ? 'إيقاف' : label));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('صوت التنبيه', style: TextStyle(fontSize: 15.5, color: p.ink)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, children: [
+          for (final m in AdhanMode.values)
+            ChoiceChip(
+                label: Text(m.label),
+                showCheckmark: false,
+                selected: sound.mode == m,
+                onSelected: (_) => _setSound(AdhanSound(m, sound.voice))),
+        ]),
+        if (file != null) ...[
+          const SizedBox(height: 10),
+          Text('المؤذن', style: TextStyle(fontSize: 15.5, color: p.ink)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            for (final v in AdhanVoice.values)
+              ChoiceChip(
+                  label: Text(v.label),
+                  showCheckmark: false,
+                  selected: sound.voice == v,
+                  onSelected: (_) => _setSound(AdhanSound(sound.mode, v))),
+          ]),
+          Wrap(spacing: 8, children: [
+            listen('استمع', file),
+            if (sound.mode == AdhanMode.full && !_listening)
+              listen('أذان الفجر', sound.fileFor('الفجر')!),
+          ]),
+          Text(
+              offset > 0
+                  ? 'اخترت التنبيه قبل الأذان، فسيصل بنغمة الهاتف. ليعمل هذا الصوت اختر «عند الأذان».'
+                  : 'يتبع وضع هاتفك: لا يُسمع في الصامت أو الاهتزاز.',
+              style: TextStyle(fontSize: 13, height: 1.6, color: p.muted)),
+        ],
+      ]),
+    );
+  }
+
+  Future<void> _saveBackup() async {
+    try {
+      if (await Backup.save() && mounted) {
+        showMessage(context, 'حُفظت النسخة. انقلها إلى هاتفك الجديد.');
+      }
+    } catch (e) {
+      debugPrint('Backup failed: $e');
+      if (mounted) showMessage(context, 'تعذّر حفظ الملف');
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    try {
+      final text = await Backup.pick();
+      if (text == null || !mounted) return;
+      if (!await confirm(context,
+          title: 'استعادة النسخة',
+          body: 'تحلّ محل كل ما هو محفوظ الآن على هذا الهاتف: العلامة والختمة والمسبحة والإعدادات.',
+          action: 'استعد')) {
+        return;
+      }
+      await Backup.restore(text);
+      await startApp();
+    } on BackupInvalid {
+      if (mounted) showMessage(context, 'هذا الملف ليس نسخة من دليلك');
+    } catch (e) {
+      debugPrint('Restore failed: $e');
+      if (mounted) showMessage(context, 'تعذّرت قراءة الملف');
     }
   }
 
@@ -212,6 +316,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             ]),
           ]),
         ),
+        if (AdhanSound.supported) _adhanSection(prefs, offset),
         SwitchListTile(
           title: const Text('السحور في رمضان'),
           subtitle: Text('قبل الفجر بـ${ar(45)} دقيقة',
@@ -227,9 +332,13 @@ class _SettingsScreenState extends State<SettingsScreen>
               NotificationService.schedulePrayers),
         ),
       ]),
-      const SectionTitle('الأذكار'),
+      const SectionTitle('الأذكار والورد'),
       TileGroup(children: [
-        for (final (key, title, defaultHour) in _reminders)
+        for (final (key, title, defaultHour) in [
+          if (KhatmaPlan.current.value != null)
+            ('khatma', 'ورد الختمة', KhatmaPlan.defaultHour),
+          ..._reminders,
+        ])
           () {
             final on = prefs.getBool('notif_$key') ?? true;
             final h = prefs.getInt('notif_${key}_hour') ?? defaultHour;
@@ -292,6 +401,21 @@ class _SettingsScreenState extends State<SettingsScreen>
           ]),
         ),
       ]),
+      if (Backup.supported) ...[
+        const SectionTitle('النسخة الاحتياطية'),
+        TileGroup(children: [
+          RowTile(
+              icon: Icons.save_alt_rounded,
+              title: 'احفظ نسخة في ملف',
+              subtitle: 'العلامة والختمة والمسبحة والإعدادات ومدينتك',
+              onTap: _saveBackup),
+          RowTile(
+              icon: Icons.settings_backup_restore_rounded,
+              title: 'استعد من ملف',
+              subtitle: 'على هاتف جديد أو بعد إعادة التثبيت',
+              onTap: _restoreBackup),
+        ]),
+      ],
     ];
   }
 
