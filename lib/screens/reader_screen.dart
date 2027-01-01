@@ -12,6 +12,7 @@ import '../widgets/kit.dart';
 import '../widgets/mushaf_page.dart';
 import '../widgets/quran_audio_player.dart';
 import '../widgets/tafsir_sheet.dart';
+import 'memorize_screen.dart';
 
 /// قراءة المصحف: الصفحة وحدها على كامل الشاشة، ولمسة تُظهر الأدوات أو تخفيها.
 class ReaderScreen extends StatefulWidget {
@@ -145,6 +146,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
             item(Icons.play_arrow_rounded, 'استمع من هنا', () => _openPlayer(a)),
             item(Icons.menu_book_outlined, 'التفسير',
                 () => showTafsir(context, _quran!, a)),
+            item(Icons.psychology_outlined, 'احفظ من هنا',
+                () => Navigator.push(context, MaterialPageRoute<void>(
+                    builder: (_) => MemorizeScreen(start: a)))),
             item(Icons.ios_share_rounded, 'شارك الآية صورة',
                 () => shareAyah(context, a)),
             item(Icons.copy_rounded, 'انسخ الآية', () {

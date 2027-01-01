@@ -9,6 +9,7 @@ import 'screens/eid_screen.dart';
 import 'screens/islamic_calendar_screen.dart';
 import 'screens/islamic_quiz_screen.dart';
 import 'screens/masbaha_screen.dart';
+import 'screens/memorize_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/qibla_screen.dart';
 import 'screens/quran_search_screen.dart';
@@ -111,6 +112,7 @@ class DalelkApp extends StatelessWidget {
     '/ramadan': (_) => const RamadanScreen(),
     '/eid': (_) => const EidScreen(),
     '/islamic-calendar': (_) => const IslamicCalendarScreen(),
+    '/memorize': (_) => const MemorizeScreen(),
     '/quran-tracker': (_) => const QuranTrackerScreen(),
     '/quran-search': (_) => const QuranSearchScreen(),
     '/quiz': (_) => const IslamicQuizScreen(),
