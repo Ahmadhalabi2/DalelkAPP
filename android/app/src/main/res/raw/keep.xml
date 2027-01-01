@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- أيقونة الإشعار تُطلب بالاسم من Dart، فلا يراها منظّف الموارد ويحذفها -->
+<!-- أيقونة الإشعار وأصوات الأذان تُطلب بالاسم من Dart، فلا يراها منظّف الموارد فيحذفها -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_notification" />
+    tools:keep="@drawable/ic_notification,@raw/adhan_*" />

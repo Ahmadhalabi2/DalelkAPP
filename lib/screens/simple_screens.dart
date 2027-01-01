@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/asma_allah.dart';
 import '../data/duaas.dart';
+import '../services/adhan_sound.dart';
 import '../services/review_service.dart';
 import '../services/share_service.dart';
+import '../services/tafsir.dart';
 import '../utils/arabic_text.dart';
 import '../widgets/kit.dart';
 
@@ -127,7 +129,7 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
 }
 
 class AboutScreen extends StatelessWidget {
-  static const version = '4.0.2';
+  static const version = '4.1.1';
   const AboutScreen({super.key});
 
   @override
@@ -157,6 +159,15 @@ class AboutScreen extends StatelessWidget {
                 'لا حساب ولا إعلانات، وموقعك لا يُرسل إلى خوادمنا.\n\n'
                 'الإنترنت مطلوب لبثّ التلاوة أو تنزيلها، ولمعرفة اسم مدينتك من موقعك.',
                 style: TextStyle(fontSize: 15.5, height: 1.9)),
+          ),
+          const SizedBox(height: 14),
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('المصادر', style: TextStyle(fontSize: 15.5)),
+              const SizedBox(height: 6),
+              Text('${ar(Tafsir.credit)}\n\nالأذان\n${AdhanSound.credits}',
+                  style: const TextStyle(fontSize: 13.5, height: 1.8)),
+            ]),
           ),
           const SizedBox(height: 14),
           TileGroup(children: [

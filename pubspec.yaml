@@ -1,7 +1,7 @@
 name: dalelk
 description: تطبيق دليلك الإسلامي الشامل
 publish_to: 'none'
-version: 4.0.2+6
+version: 4.1.1+8
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
@@ -51,6 +51,7 @@ flutter:
 
   assets:
     - assets/quran/quran.txt
+    - assets/tafsir/muyassar.txt
     - assets/fonts/Amiri-OFL.txt
     - assets/fonts/AmiriQuran-OFL.txt
     - assets/fonts/ReemKufi-OFL.txt

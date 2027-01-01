@@ -101,7 +101,7 @@ class TileGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppCard(
         padding: EdgeInsets.zero,
-        child: Column(children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (final (i, c) in children.indexed) ...[
             if (i > 0) const Divider(indent: 16, endIndent: 16),
             c,

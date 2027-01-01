@@ -38,8 +38,9 @@ class QuranAudioService extends ChangeNotifier {
   bool _isLoading = false;
   int _currentSurah = 0;
   int _currentAyah  = 0;
-  int _surahAyahCount = 0; // 0 = لا توجد سورة في قائمة التشغيل
-  int _playlistStart  = 1;
+  List<int> _queue = const []; // الآيات بترتيب تشغيلها، وقد تتكرر
+  bool _loop = false;
+  bool _repeating = false;
   QuranReciter _reciter = kReciters[1]; // مشاري افتراضياً
   double _speed = 1.0;
   Duration _duration  = Duration.zero;
@@ -51,6 +52,8 @@ class QuranAudioService extends ChangeNotifier {
   int  get currentSurah => _currentSurah;
   int  get currentAyah  => _currentAyah;
   QuranReciter get reciter => _reciter;
+  /// تكرار الحفظ هو ما يعمل الآن، لا تلاوة المصحف.
+  bool get repeating => _repeating && _currentSurah != 0;
   double get speed        => _speed;
   Duration get duration   => _duration;
   String?  get error      => _error;
@@ -71,8 +74,8 @@ class QuranAudioService extends ChangeNotifier {
 
     // رقم الآية أثناء تشغيل السورة
     _player.currentIndexStream.listen((idx) {
-      if (idx == null || _surahAyahCount == 0) return;
-      _currentAyah = _playlistStart + idx;
+      if (idx == null || idx >= _queue.length) return;
+      _currentAyah = _queue[idx];
       notifyListeners();
     });
 
@@ -101,7 +104,7 @@ class QuranAudioService extends ChangeNotifier {
   /// بناء رابط الصوت لآية محددة
   /// صيغة everyayah.com: https://everyayah.com/data/{subfolder}/{surah3digit}{ayah3digit}.mp3
   /// الملف المنزّل إن وُجد، وإلا البث من everyayah.com.
-  Future<AudioSource> _source(int surah, int ayah) async {
+  Future<UriAudioSource> _source(int surah, int ayah) async {
     if (!kIsWeb) {
       final f = await RecitationFiles.instance.file(_reciter.subfolder, surah, ayah);
       if (await f.exists()) return AudioSource.file(f.path);
@@ -111,24 +114,37 @@ class QuranAudioService extends ChangeNotifier {
   }
 
   /// تشغيل سورة كاملة ابتداءً من آية محددة
-  Future<void> playSurah(int surah, int ayahCount, {int startAyah = 1}) async {
+  Future<void> playSurah(int surah, int ayahCount, {int startAyah = 1}) =>
+      _playQueue(surah, [for (var a = startAyah; a <= ayahCount; a++) a]);
+
+  /// للحفظ: كل آية [times] مرات، ثم يُعاد المقطع كله إن كان [loop].
+  Future<void> playRange(int surah, int from, int to,
+          {required int times, bool loop = false}) =>
+      _playQueue(surah, [
+        for (var a = from; a <= to; a++)
+          for (var i = 0; i < times; i++) a,
+      ], loop: loop, repeating: true);
+
+  Future<void> _playQueue(int surah, List<int> ayat,
+      {bool loop = false, bool repeating = false, int startIndex = 0}) async {
     try {
       _error     = null;
       _isLoading = true;
-      _surahAyahCount = 0; // تجاهل مؤشر القائمة القديمة أثناء التبديل
-      _currentSurah   = 0;
+      _queue     = const []; // تجاهل مؤشر القائمة القديمة أثناء التبديل
+      _currentSurah = 0;
       await _player.stop();
 
+      _repeating    = repeating;
       _currentSurah = surah;
-      _currentAyah  = startAyah;
+      _currentAyah  = ayat[startIndex];
       notifyListeners();
 
-      await _player.setAudioSources([
-        for (var a = startAyah; a <= ayahCount; a++)
-          await _source(surah, a),
-      ]);
-      _playlistStart  = startAyah;
-      _surahAyahCount = ayahCount;
+      final sources = {for (final a in ayat.toSet()) a: await _source(surah, a)};
+      await _player.setLoopMode(loop ? LoopMode.all : LoopMode.off);
+      await _player.setAudioSources([for (final a in ayat) _copy(sources[a]!)],
+          initialIndex: startIndex);
+      _queue = ayat;
+      _loop  = loop;
       await _player.setSpeed(_speed);
       // play() لا تكتمل إلا بانتهاء التلاوة، فلا ننتظرها
       unawaited(_player.play());
@@ -141,12 +157,15 @@ class QuranAudioService extends ChangeNotifier {
     }
   }
 
+  /// المشغّل يرفض تكرار الكائن نفسه في القائمة.
+  static AudioSource _copy(UriAudioSource s) => AudioSource.uri(s.uri);
+
   Future<void> pause()  async => await _player.pause();
   Future<void> resume() async => await _player.play();
   Future<void> stop()   async {
     _currentSurah   = 0;
     _currentAyah    = 0;
-    _surahAyahCount = 0;
+    _queue          = const [];
     await _player.stop();
     notifyListeners();
   }
@@ -168,8 +187,9 @@ class QuranAudioService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('reciter_id', r.id);
     notifyListeners();
-    if (_surahAyahCount > 0) {
-      await playSurah(_currentSurah, _surahAyahCount, startAyah: _currentAyah);
+    if (_queue.isNotEmpty) {
+      await _playQueue(_currentSurah, _queue,
+          loop: _loop, repeating: _repeating, startIndex: _player.currentIndex ?? 0);
     }
   }
 

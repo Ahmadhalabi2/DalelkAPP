@@ -9,6 +9,7 @@ import 'screens/eid_screen.dart';
 import 'screens/islamic_calendar_screen.dart';
 import 'screens/islamic_quiz_screen.dart';
 import 'screens/masbaha_screen.dart';
+import 'screens/memorize_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/qibla_screen.dart';
 import 'screens/quran_search_screen.dart';
@@ -18,6 +19,7 @@ import 'screens/reader_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/simple_screens.dart';
 import 'services/hijri_service.dart';
+import 'services/khatma_plan.dart';
 import 'services/location_service.dart';
 import 'services/notification_service.dart';
 import 'services/prayer_state.dart';
@@ -42,10 +44,13 @@ Future<void> main() async {
     }
   });
 
+  QuranAudioService().init();
+
   // الإعدادات تُقرأ قبل أول إطار (ملف محلي صغير) فلا يومض المظهر أو المدينة
   final prefs = await SharedPreferences.getInstance();
   HijriService.read(prefs);
   ReadingProgress.read(prefs);
+  KhatmaPlan.read(prefs);
   final location = await PrayerTimesService.savedLocation();
   // من حدّث وكان يستخدم التطبيق لا يرى شاشة البداية
   final started = prefs.getBool(OnboardingScreen.doneKey) ??
@@ -56,7 +61,7 @@ Future<void> main() async {
       ChangeNotifierProvider(create: (_) => ThemeService(ThemeService.read(prefs))),
       ChangeNotifierProvider(create: (_) => ReaderSettings(prefs)),
       ChangeNotifierProvider(create: (_) => PrayerState(location)),
-      ChangeNotifierProvider(create: (_) => QuranAudioService()..init()),
+      ChangeNotifierProvider.value(value: QuranAudioService()),
     ],
     child: DalelkApp(home: started ? const AppShell() : const OnboardingScreen()),
   ));
@@ -111,6 +116,7 @@ class DalelkApp extends StatelessWidget {
     '/ramadan': (_) => const RamadanScreen(),
     '/eid': (_) => const EidScreen(),
     '/islamic-calendar': (_) => const IslamicCalendarScreen(),
+    '/memorize': (_) => const MemorizeScreen(),
     '/quran-tracker': (_) => const QuranTrackerScreen(),
     '/quran-search': (_) => const QuranSearchScreen(),
     '/quiz': (_) => const IslamicQuizScreen(),

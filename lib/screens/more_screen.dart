@@ -18,6 +18,7 @@ class MoreScreen extends StatelessWidget {
     ],
     [
       ('متابعة الختمة', Icons.task_alt_rounded, '/quran-tracker'),
+      ('حفظ القرآن', Icons.psychology_outlined, '/memorize'),
       ('اختبر معلوماتك', Icons.quiz_outlined, '/quiz'),
     ],
     [
