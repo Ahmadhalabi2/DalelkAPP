@@ -177,13 +177,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                   onSelected: (_) => _setSound(AdhanSound(sound.mode, v))),
           ]),
           Wrap(spacing: 8, children: [
-            listen('استمع', file),
+            listen(
+                sound.mode == AdhanMode.full ? 'اسمع الأذان' : 'اسمع التكبيرات',
+                file),
             if (sound.mode == AdhanMode.full && !_listening)
-              listen('أذان الفجر', sound.fileFor('الفجر')!),
+              listen('اسمع أذان الفجر', sound.fileFor('الفجر')!),
           ]),
           Text(
               offset > 0
-                  ? 'اخترت التنبيه قبل الأذان، فسيصل بنغمة الهاتف. ليعمل هذا الصوت اختر «عند الأذان».'
+                  ? 'اخترت التنبيه قبل الأذان، فسيصل إشعاراً بدون أذان. ليعمل هذا الصوت اختر «عند الأذان».'
                   : 'يتبع وضع هاتفك: لا يُسمع في الصامت أو الاهتزاز.',
               style: TextStyle(fontSize: 13, height: 1.6, color: p.muted)),
         ],

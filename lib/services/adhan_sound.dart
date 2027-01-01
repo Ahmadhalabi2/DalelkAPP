@@ -4,9 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'quran_audio_service.dart';
 
 enum AdhanMode {
-  phone('نغمة الهاتف'),
-  takbeer('التكبيرات'),
-  full('الأذان كاملاً');
+  phone('إشعار بدون أذان'),
+  takbeer('إشعار مع التكبيرات'),
+  full('إشعار مع الأذان كاملاً');
 
   final String label;
   const AdhanMode(this.label);
@@ -26,7 +26,7 @@ enum AdhanVoice {
 class AdhanSound {
   final AdhanMode mode;
   final AdhanVoice voice;
-  const AdhanSound([this.mode = AdhanMode.takbeer, this.voice = AdhanVoice.azeez]);
+  const AdhanSound([this.mode = AdhanMode.phone, this.voice = AdhanVoice.azeez]);
 
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -34,7 +34,7 @@ class AdhanSound {
   static const _fajr = 'adhan_full_fajr';
 
   factory AdhanSound.read(SharedPreferences prefs) => AdhanSound(
-        AdhanMode.values.asNameMap()[prefs.getString(_modeKey)] ?? AdhanMode.takbeer,
+        AdhanMode.values.asNameMap()[prefs.getString(_modeKey)] ?? AdhanMode.phone,
         AdhanVoice.values.asNameMap()[prefs.getString(_voiceKey)] ?? AdhanVoice.azeez,
       );
 

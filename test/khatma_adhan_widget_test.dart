@@ -142,8 +142,10 @@ void main() {
       expect(File('$raw/keep.xml').readAsStringSync(), contains('@raw/adhan_*'));
     });
 
-    test('الافتراضي التكبيرات، والكامل للفجر تسجيله، والهاتف بلا صوت خاص', () async {
-      expect(await sounds({}), ('adhan_takbeer_azeez', 'adhan_takbeer_azeez'));
+    test('الافتراضي إشعار بلا أذان، والكامل للفجر تسجيله', () async {
+      expect(await sounds({}), (null, null));
+      expect(await sounds({'adhan_mode': 'takbeer'}),
+          ('adhan_takbeer_azeez', 'adhan_takbeer_azeez'));
       expect(android(3011)['channelId'], 'adhan_takbeer_azeez');
       expect(await sounds({'adhan_mode': 'full', 'adhan_voice': 'javed'}),
           ('adhan_full_fajr', 'adhan_full_javed'));
