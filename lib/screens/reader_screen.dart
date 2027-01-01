@@ -135,7 +135,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 });
         return SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            QuranDigits('${a.surahName}، الآية ${ar(a.numberInSurah)}',
+            Text('${a.surahName}، الآية ${ar(a.numberInSurah)}',
                 style: TextStyle(
                     fontFamily: kDisplayFont, wordSpacing: 4,
                     fontSize: 20,
@@ -166,7 +166,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
           controller: ctrl,
           autofocus: true,
           keyboardType: TextInputType.number,
-          style: const TextStyle(fontFamily: kNaskhFont, fontSize: 24, height: 1.2),
           // لوحة المفاتيح قد تكتب أرقاماً لاتينية
           inputFormatters: [
             TextInputFormatter.withFunction((_, v) => v.copyWith(text: ar(v.text))),
@@ -322,7 +321,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       style: TextStyle(
                           fontFamily: kDisplayFont, wordSpacing: 4,
                           fontSize: 19, height: 1.3, color: c.ink)),
-                  QuranDigits(
+                  Text(
                       'الجزء ${ar(a.juzNumber)}، الحزب ${ar((a.hizbQuarter - 1) ~/ 4 + 1)}',
                       style: TextStyle(fontSize: 12, color: c.muted)),
                 ]),
@@ -382,7 +381,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ),
             TextButton(
               onPressed: _goToPage,
-              child: QuranDigits('صفحة ${ar(_page)} من ${ar(604)}',
+              child: Text('صفحة ${ar(_page)} من ${ar(604)}',
                   style: TextStyle(color: c.ink, fontSize: 15)),
             ),
             const SizedBox(width: 6),

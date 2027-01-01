@@ -45,7 +45,7 @@ class _QuranAudioPlayerState extends State<QuranAudioPlayer> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          QuranDigits(
+          Text(
               active && audio.currentAyah > 0
                   ? 'سورة ${widget.start.surahName}، الآية ${ar(audio.currentAyah)}'
                   : 'سورة ${widget.start.surahName}',

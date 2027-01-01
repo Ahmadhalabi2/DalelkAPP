@@ -155,7 +155,7 @@ class MushafPage extends StatelessWidget {
               height: 34,
               child: Row(children: [
                 Expanded(child: Text('سورة ${first.surahName}', style: small)),
-                QuranDigits('الجزء ${ar(first.juzNumber)}', style: small),
+                Text('الجزء ${ar(first.juzNumber)}', style: small),
               ]),
             ),
             Expanded(
@@ -195,7 +195,7 @@ class MushafPage extends StatelessWidget {
             SizedBox(
               height: 34,
               child: Center(
-                  child: QuranDigits(ar(number),
+                  child: Text(ar(number),
                       style: small.copyWith(
                           fontSize: 15, fontWeight: FontWeight.w600))),
             ),

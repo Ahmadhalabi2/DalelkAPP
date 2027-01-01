@@ -183,7 +183,7 @@ class _ContinueReading extends StatelessWidget {
                     ]),
               ),
               const SizedBox(width: 16),
-              QuranDigits('صفحة\n${ar(page ?? 1)}',
+              Text('صفحة\n${ar(page ?? 1)}',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13, height: 1.6, color: p.muted)),
             ]),
@@ -247,7 +247,7 @@ class _DailyVerse extends StatelessWidget {
             const SizedBox(height: 8),
             Row(children: [
               Expanded(
-                child: QuranDigits('${verse.surahName}، الآية ${ar(ayah)}',
+                child: Text('${verse.surahName}، الآية ${ar(ayah)}',
                     style: TextStyle(fontSize: 13, color: p.muted)),
               ),
               IconButton(
