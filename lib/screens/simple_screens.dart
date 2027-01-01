@@ -129,7 +129,7 @@ class _AsmaAllahScreenState extends State<AsmaAllahScreen> {
 }
 
 class AboutScreen extends StatelessWidget {
-  static const version = '4.1.0';
+  static const version = '4.1.1';
   const AboutScreen({super.key});
 
   @override
