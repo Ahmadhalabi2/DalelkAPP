@@ -1,7 +1,7 @@
 name: dalelk
 description: تطبيق دليلك الإسلامي الشامل
 publish_to: 'none'
-version: 4.0.1+5
+version: 4.0.2+6
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
@@ -54,16 +54,16 @@ flutter:
     - assets/fonts/Amiri-OFL.txt
     - assets/fonts/AmiriQuran-OFL.txt
     - assets/fonts/ReemKufi-OFL.txt
-    - assets/fonts/PlexArabic-OFL.txt
+    - assets/fonts/DalelkSans-OFL.txt
 
   fonts:
     - family: ReemKufi # العناوين
       fonts:
         - asset: assets/fonts/ReemKufi.ttf
-    - family: PlexArabic # نص الواجهة
+    - family: DalelkSans # نص الواجهة
       fonts:
-        - asset: assets/fonts/PlexArabic-Regular.ttf
-        - asset: assets/fonts/PlexArabic-SemiBold.ttf
+        - asset: assets/fonts/DalelkSans-Regular.ttf
+        - asset: assets/fonts/DalelkSans-SemiBold.ttf
           weight: 600
     - family: Amiri # الأذكار والأدعية
       fonts:
@@ -73,4 +73,4 @@ flutter:
         - asset: assets/fonts/AmiriQuran-Regular.ttf
     - family: Roboto # اسم مستعار للملف نفسه: يمنع الويب من تنزيل Roboto من خادم Google
       fonts:
-        - asset: assets/fonts/PlexArabic-Regular.ttf
+        - asset: assets/fonts/DalelkSans-Regular.ttf

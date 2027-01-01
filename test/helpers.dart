@@ -29,8 +29,8 @@ Future<void> loadFonts() async {
 
   File asset(String n) => File('assets/fonts/$n.ttf');
   await load('ReemKufi', [asset('ReemKufi')]);
-  await load('PlexArabic',
-      [asset('PlexArabic-Regular'), asset('PlexArabic-SemiBold')]);
+  await load('DalelkSans',
+      [asset('DalelkSans-Regular'), asset('DalelkSans-SemiBold')]);
   await load('Amiri', [asset('Amiri-Regular')]);
   await load('AmiriQuran', [asset('AmiriQuran-Regular')]);
   final root = Platform.environment['FLUTTER_ROOT'];

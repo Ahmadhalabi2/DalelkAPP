@@ -118,7 +118,7 @@ class _QuranSearchScreenState extends State<QuranSearchScreen> {
                         if (i == _surahs.length) {
                           return Padding(
                             padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                            child: QuranDigits(
+                            child: Text(
                                 _total > _limit
                                     ? '${ayat(_total)}، يظهر أول ${ar(_limit)}'
                                     : _total == 0 ? '' : ayat(_total),
@@ -160,7 +160,7 @@ class _Hit extends StatelessWidget {
             style: TextStyle(
                 fontFamily: kQuranFont, fontSize: 20, height: 2, color: p.ink),
           ),
-          QuranDigits(
+          Text(
               '${ayah.surahName}، الآية ${ar(ayah.numberInSurah)}، صفحة ${ar(ayah.pageNumber)}',
               style: TextStyle(fontSize: 13, color: p.muted)),
         ]),

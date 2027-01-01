@@ -36,7 +36,7 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   LicenseRegistry.addLicense(() async* {
-    for (final f in ['Amiri', 'AmiriQuran', 'ReemKufi', 'PlexArabic']) {
+    for (final f in ['Amiri', 'AmiriQuran', 'ReemKufi', 'DalelkSans']) {
       yield LicenseEntryWithLineBreaks(
           [f], await rootBundle.loadString('assets/fonts/$f-OFL.txt'));
     }

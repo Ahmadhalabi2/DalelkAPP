@@ -8,7 +8,7 @@ const kSaffron = Color(0xFFE3A13A);
 
 /// خطوط التطبيق: عناوين كوفية، نص واجهة، نص مشكول، ونص المصحف.
 const kDisplayFont = 'ReemKufi';
-const kTextFont = 'PlexArabic';
+const kTextFont = 'DalelkSans';
 const kNaskhFont = 'Amiri';
 const kQuranFont = 'AmiriQuran';
 

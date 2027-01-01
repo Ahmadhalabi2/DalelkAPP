@@ -79,9 +79,9 @@ class StarNumber extends StatelessWidget {
         child: Center(
           child: Text(ar(number),
               style: TextStyle(
-                  fontFamily: kNaskhFont,
-                  fontSize: size * .42,
+                  fontSize: size * .36,
                   height: 1.2,
+                  fontWeight: FontWeight.w600,
                   color: filled
                       ? Theme.of(context).colorScheme.onPrimary
                       : p.primary)),
